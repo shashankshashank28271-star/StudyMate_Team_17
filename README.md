@@ -17,4 +17,26 @@ The sign-in page uses Supabase's persisted browser session for session restore. 
 
 ## Dashboard data
 
-The Home Dashboard uses the authenticated Supabase user's metadata for its greeting and profile. The connected project currently has no tables in the `public` schema, so learning materials, study sessions, progress, streaks, and notifications are shown as unavailable rather than sample data. Today's focus checklist is stored in browser local storage per user and date; it is not synced to Supabase. The quick actions navigate to their existing routes, which remain coming-soon shells until those features are implemented.
+The Home Dashboard uses the authenticated Supabase user's metadata for its greeting and profile. The connected project has a `public.documents` table; learning subjects, lessons, progress, study sessions, streaks, and notifications are not yet available. Today's focus checklist is stored in browser local storage per user and date; it is not synced to Supabase. The quick actions navigate to their existing routes, which remain coming-soon shells until those features are implemented.
+
+## My Documents
+
+Documents use the existing private `study-documents` Storage bucket and `public.documents` table. The current bucket limit is 25 MiB per file, with owner-scoped Storage and row-level security policies. Do not make the bucket public or put a service-role key in the browser.
+
+## AI Studio setup
+
+AI Studio uses the `ai-chat` Supabase Edge Function; Gemini requests and private document downloads happen server-side. The current project does not have this function deployed or the AI conversation tables created. Before using saved conversations or AI analysis:
+
+1. Apply `supabase/migrations/20261201124000_ai_studio.sql` to create the owner-protected conversation, message, attachment, and cached-document-context tables (for example, with `supabase db push` after linking the project).
+2. Deploy the function with JWT verification enabled: `supabase functions deploy ai-chat`.
+3. Configure `GEMINI_API_KEY` as an Edge Function secret using your securely supplied key. Never use a `VITE_` Gemini key in browser code.
+
+The function caches extracted context per document and reuses it for follow-up questions. AI analysis currently supports PDF, TXT, JPG, and PNG, up to 8 MiB each; the private library may store other allowed formats up to 25 MiB, but DOC/DOCX/PPT/PPTX are not analyzed by AI Studio. Large or unreadable documents return an explicit processing error rather than being treated as readable.
+
+## Spin & Study
+
+Spin & Study uses browser cryptographic randomness to select a wheel segment and the existing authenticated `ai-chat` Edge Function source to generate and evaluate challenges. Deploy or update it with `supabase functions deploy ai-chat`; keep `GEMINI_API_KEY` configured as an Edge Function secret.
+
+Apply `supabase/migrations/20261201124900_spin_study.sql` to enable owner-scoped challenge history and one daily reward claim per account and local date. The migration is proposed only and is not applied to the connected project.
+
+The repository does not yet include a Flashcards page or deck schema. The Flashcard Round wheel segment therefore shows an honest unavailable state and does not create sample cards.

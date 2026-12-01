@@ -13,11 +13,13 @@ import './styles/dashboard.css'
 import './styles/documents.css'
 import './styles/learning.css'
 import './styles/ai-studio.css'
+import './styles/spin-study.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
 const LearningPage = lazy(() => import('./components/LearningPage'))
 const AIStudioPage = lazy(() => import('./components/AIStudioPage'))
+const SpinStudyPage = lazy(() => import('./components/SpinStudyPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -159,7 +161,7 @@ function App() {
 
         {activePath === '/documents' ? (
           <Suspense fallback={<div className="documents-loading" role="status">Loading your document library...</div>}>
-            <DocumentsPage />
+            <DocumentsPage user={user} />
           </Suspense>
         ) : activePath === '/learning' ? (
           <Suspense fallback={(
@@ -177,7 +179,11 @@ function App() {
           </Suspense>
         ) : activePath === '/ai-studio' ? (
           <Suspense fallback={<div className="ai-studio-loading" role="status">Loading AI Studio...</div>}>
-            <AIStudioPage />
+            <AIStudioPage user={user} />
+          </Suspense>
+        ) : activePath === '/spin-study' ? (
+          <Suspense fallback={<div className="spin-study-loading" role="status">Loading Spin &amp; Study...</div>}>
+            <SpinStudyPage user={user} />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">
