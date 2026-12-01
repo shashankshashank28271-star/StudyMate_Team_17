@@ -29,6 +29,10 @@ The Home Dashboard uses the authenticated Supabase user's metadata for its greet
 
 Documents use the existing private `study-documents` Storage bucket and `public.documents` table. The current bucket limit is 25 MiB per file, with owner-scoped Storage and row-level security policies. Do not make the bucket public or put a service-role key in the browser.
 
+## Settings
+
+Settings profile details and additional AI/study preferences use the signed-in Supabase Auth user's metadata; profile pictures are stored privately under that user's path in the existing `study-documents` bucket. Planner and Focus Room settings reuse their existing preference tables. Apply `supabase/migrations/20261201151800_settings_feedback.sql` to enable authenticated feedback submissions. Theme and accessibility preferences are saved in the current browser. No self-service account deletion or server-side push notification service is configured.
+
 ## AI Studio setup
 
 AI Studio uses the `ai-chat` Supabase Edge Function; Gemini requests and private document downloads happen server-side. The current project does not have this function deployed or the AI conversation tables created. Before using saved conversations or AI analysis:

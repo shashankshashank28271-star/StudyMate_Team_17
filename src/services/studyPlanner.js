@@ -109,6 +109,7 @@ function taskFromRow(row) {
     notificationType: row.notification_type || 'in_app',
     notes: row.notes || '',
     generationSource: row.generation_source || 'manual',
+    examinationId: row.examination_id || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -133,6 +134,7 @@ function taskToRow(userId, task) {
     notification_type: task.notificationType || 'in_app',
     notes: task.notes || '',
     generation_source: task.generationSource || 'manual',
+    examination_id: task.examinationId || null,
     created_at: task.createdAt,
     updated_at: task.updatedAt,
   }
@@ -177,6 +179,7 @@ function planFromRow(row) {
     startDate: row.start_date,
     endDate: row.end_date,
     examDate: row.exam_date || '',
+    examinationId: row.examination_id || '',
     generationSource: row.generation_source,
     approvalStatus: row.approval_status,
     createdAt: row.created_at,
@@ -193,6 +196,7 @@ function planToRow(userId, plan) {
     start_date: plan.startDate,
     end_date: plan.endDate,
     exam_date: plan.examDate || null,
+    examination_id: plan.examinationId || null,
     generation_source: plan.generationSource,
     approval_status: 'approved',
     created_at: plan.createdAt,
@@ -478,10 +482,15 @@ export async function persistApprovedPlan(userId, plan, tasks) {
     if (error) taskErrors.push(error)
   }
   if (taskErrors.length) {
+    const taskCleanup = await supabase.from('study_planner_tasks')
+      .delete()
+      .eq('user_id', userId)
+      .in('id', tasks.map(task => task.id))
     const rollback = await supabase.from('study_planner_plans').delete().eq('user_id', userId).eq('id', plan.id)
-    throw new Error(rollback.error
-      ? `Plan tasks could not be saved (${taskErrors[0].message}); plan cleanup also failed (${rollback.error.message}).`
-      : `Plan tasks could not be saved; the unapproved server-side plan was removed. ${taskErrors[0].message}`)
+    const cleanupErrors = [taskCleanup.error, rollback.error].filter(Boolean).map(error => error.message)
+    throw new Error(cleanupErrors.length
+      ? `Plan tasks could not be saved (${taskErrors[0].message}); cleanup also failed (${cleanupErrors.join('; ')}).`
+      : `Plan tasks could not be saved; the incomplete plan and its partial tasks were removed. ${taskErrors[0].message}`)
   }
 }
 

@@ -72,6 +72,7 @@ function formatDuration(seconds) {
 
 function getBadgeProgress(definition, stats) {
   if (!definition.tracking_available) return null
+  if (definition.award) return Math.min(definition.award.progress, definition.requirement_value)
   const metric = getMetricValue(definition.requirement_metric, stats)
   return metric === null ? null : Math.min(metric, definition.requirement_value)
 }
@@ -144,6 +145,12 @@ function BadgeCard({ definition, stats, onOpen }) {
 function ChallengeCard({ challenge, onNavigate }) {
   const percent = Math.min(100, Math.round((challenge.progress / challenge.target) * 100))
   const completed = Boolean(challenge.claimed_at)
+  const ChallengeIcon = {
+    focus_25: Timer,
+    planner_task: ListChecks,
+    daily_question: CircleHelp,
+    flashcard_reviews: Layers,
+  }[challenge.activity] || ListChecks
   const deadline = challenge.period_type === 'daily'
     ? 'Resets at local midnight'
     : `Ends ${formatDate(new Date(`${challenge.period_start}T12:00:00Z`).getTime() + 6 * 86_400_000)}`
@@ -151,7 +158,7 @@ function ChallengeCard({ challenge, onNavigate }) {
   return (
     <article className={`achievement-challenge-card ${completed ? 'is-complete' : ''}`}>
       <div className="achievement-challenge-icon">
-        {challenge.activity === 'focus_25' ? <Timer size={19} /> : <ListChecks size={19} />}
+        <ChallengeIcon size={19} />
       </div>
       <div className="achievement-challenge-content">
         <div className="achievement-challenge-heading">
@@ -334,7 +341,7 @@ export default function AchievementsPage({ user, onNavigate }) {
 
       <section className="achievement-section" aria-labelledby="achievement-challenges-title">
         <div className="achievement-section-heading">
-          <div><span className="achievements-eyebrow">SMALL WINS ADD UP</span><h2 id="achievement-challenges-title">Today&apos;s Challenges</h2><p>Challenges update from verified focus sessions and completed planner tasks.</p></div>
+          <div><span className="achievements-eyebrow">SMALL WINS ADD UP</span><h2 id="achievement-challenges-title">Today&apos;s Challenges</h2><p>Progress updates from saved focus, planner, Daily Question and flashcard activity.</p></div>
         </div>
         <div className="achievement-challenge-grid">
           {data.challenges.filter(challenge => challenge.period_type === 'daily').map(challenge => (
@@ -403,10 +410,10 @@ export default function AchievementsPage({ user, onNavigate }) {
             <div><span><Hourglass size={16} /></span><small>Total focus time</small><strong>{formatDuration(data.stats.totalFocusSeconds)}</strong></div>
             <div><span><Flame size={16} /></span><small>Longest study streak</small><strong>{data.stats.longestStreak} days</strong></div>
             <div><span><ListChecks size={16} /></span><small>Tasks completed this week</small><strong>{data.stats.mostTasksInWeek}</strong></div>
-            <div className="is-unavailable"><span><CircleHelp size={16} /></span><small>Questions attempted in a day</small><strong>Not tracked</strong></div>
-            <div className="is-unavailable"><span><Target size={16} /></span><small>Highest practice accuracy</small><strong>Not tracked</strong></div>
-            <div className="is-unavailable"><span><BookOpen size={16} /></span><small>Flashcards studied in a day</small><strong>Not tracked</strong></div>
-            <div className="is-unavailable"><span><ClipboardCheck size={16} /></span><small>Best mock test score</small><strong>Not tracked</strong></div>
+            <div><span><CircleHelp size={16} /></span><small>Daily Questions answered in a day</small><strong>{data.stats.mostQuestionsInDay || '—'}</strong></div>
+            <div><span><Target size={16} /></span><small>Daily Question accuracy</small><strong>{data.stats.practiceQuestions ? `${data.stats.practiceAccuracy}%` : '—'}</strong></div>
+            <div><span><BookOpen size={16} /></span><small>Flashcards studied in a day</small><strong>{data.stats.mostFlashcardsInDay || '—'}</strong></div>
+            <div><span><ClipboardCheck size={16} /></span><small>Best mock test score</small><strong>{data.stats.mockTests ? `${data.stats.bestMockScore.toFixed(1)}%` : '—'}</strong></div>
           </div>
         </article>
 
@@ -429,7 +436,7 @@ export default function AchievementsPage({ user, onNavigate }) {
             <div className="achievement-empty-state compact-empty">
               <span><Sparkles size={21} /></span>
               <strong>Your journey starts with your first verified activity</strong>
-              <p>Complete a focus session or a planned task and it will appear here.</p>
+              <p>Complete a focus session, planner task, Daily Question or flashcard review and it will appear here.</p>
             </div>
           )}
         </article>

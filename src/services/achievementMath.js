@@ -40,6 +40,17 @@ export function getMetricValue(metric, stats) {
     current_streak: stats.currentStreak,
     planner_tasks: stats.plannerTasks,
     active_days: stats.activeDays,
+    flashcards_studied: stats.flashcardsStudied,
+    flashcards_known: stats.flashcardsKnown,
+    flashcard_decks: stats.flashcardDecks,
+    practice_questions: stats.practiceQuestions,
+    practice_accuracy: stats.practiceAccuracyProgress,
+    exam_milestones: stats.examMilestones,
+    revision_tasks: stats.revisionTasks,
+    mock_tests: stats.mockTests,
+    mock_score_improvement: stats.mockScoreImprovement,
+    daily_goals: stats.dailyGoals,
+    weekly_goals: stats.weeklyGoals,
   }
-  return Object.hasOwn(values, metric) ? values[metric] : null
+  return Object.hasOwn(values, metric) ? (values[metric] ?? null) : null
 }

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from './auth/useAuth'
 import DashboardHeader from './components/DashboardHeader'
+import { getProfileImageUrl } from './services/settings'
 import { ForgotPasswordPage, LandingPage, LegalPage, LoginPage, ResetPasswordPage, SignupPage } from './pages/PublicPages'
 import { navigateTo, useCurrentPath } from './routing'
 import './index.css'
@@ -21,6 +22,8 @@ import './styles/study-planner.css'
 import './styles/mistake-book.css'
 import './styles/progress.css'
 import './styles/flashcards.css'
+import './styles/exam-countdown.css'
+import './styles/settings.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
@@ -31,13 +34,12 @@ const QuestionOfDayPage = lazy(() => import('./components/QuestionOfDayPage'))
 const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
 const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
 const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
-<<<<<<< HEAD
 const MistakeBookPage = lazy(() => import('./components/MistakeBookPage'))
 const ProgressPage = lazy(() => import('./components/ProgressPage'))
 const FlashcardsPage = lazy(() => import('./components/FlashcardsPage'))
-=======
 const AchievementsPage = lazy(() => import('./components/AchievementsPage'))
->>>>>>> origin/shashank
+const ExamCountdownPage = lazy(() => import('./components/ExamCountdownPage'))
+const SettingsPage = lazy(() => import('./components/SettingsPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -66,19 +68,73 @@ const isProtectedPath = pathname => navItems.some(item => item.path === pathname
 function App() {
   const { user, session, loading: authLoading, signOut } = useAuth()
   const activePath = useCurrentPath()
-  const [theme, setTheme] = useState(() => {
+  const [themeMode, setThemeMode] = useState(() => {
     const saved = localStorage.getItem('studymate-theme')
-    return saved || 'light'
+    return ['light', 'dark', 'system'].includes(saved) ? saved : 'light'
+  })
+  const [systemTheme, setSystemTheme] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const [appearance, setAppearance] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('studymate-appearance') || '{}')
+      return {
+        density: saved.density === 'compact' ? 'compact' : 'comfortable',
+        reducedMotion: Boolean(saved.reducedMotion),
+        largerText: Boolean(saved.largerText),
+      }
+    } catch {
+      return { density: 'comfortable', reducedMotion: false, largerText: false }
+    }
   })
   const [mobileNav, setMobileNav] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState('')
+  const theme = themeMode === 'system' ? systemTheme : themeMode
 
-  const toggleTheme = () => setTheme(current => current === 'light' ? 'dark' : 'light')
+  const toggleTheme = () => setThemeMode(current => (current === 'dark' ? 'light' : 'dark'))
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!media) return undefined
+    const updateTheme = event => setSystemTheme(event.matches ? 'dark' : 'light')
+    updateTheme(media)
+    if (media.addEventListener) media.addEventListener('change', updateTheme)
+    else media.addListener(updateTheme)
+    return () => {
+      if (media.removeEventListener) media.removeEventListener('change', updateTheme)
+      else media.removeListener(updateTheme)
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('studymate-theme', theme)
-  }, [theme])
+    document.documentElement.dataset.layoutDensity = appearance.density
+    document.documentElement.dataset.reducedMotion = String(appearance.reducedMotion)
+    document.documentElement.dataset.largerText = String(appearance.largerText)
+    localStorage.setItem('studymate-theme', themeMode)
+    localStorage.setItem('studymate-appearance', JSON.stringify(appearance))
+  }, [appearance, theme, themeMode])
+
+  useEffect(() => {
+    let active = true
+    let refreshTimer
+    const storagePath = user?.user_metadata?.studymate_avatar_path
+    setAvatarUrl('')
+    if (!storagePath) return () => { active = false }
+    const loadAvatar = async () => {
+      try {
+        const signedUrl = await getProfileImageUrl(storagePath)
+        if (active) setAvatarUrl(signedUrl)
+      } catch {
+        if (active) setAvatarUrl('')
+      }
+    }
+    loadAvatar()
+    refreshTimer = window.setInterval(loadAvatar, 50 * 60 * 1000)
+    return () => {
+      active = false
+      window.clearInterval(refreshTimer)
+    }
+  }, [user?.id, user?.user_metadata?.studymate_avatar_path])
 
   useEffect(() => {
     if (authLoading) return
@@ -153,8 +209,8 @@ function App() {
             {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}<span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="profile-row" onClick={event => navigate(event, '/settings')} aria-label="Open profile">
-            <span className="profile-avatar"><UserRound size={18} /></span>
-            <span><strong>{user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'StudyMate student'}</strong><small>Student</small></span>
+            <span className="profile-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : <UserRound size={18} />}</span>
+            <span><strong>{user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'StudyMate student'}</strong><small>Student</small></span>
           </button>
           <button className="logout-button" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>
         </div>
@@ -163,6 +219,7 @@ function App() {
       <main className="main-area">
         <DashboardHeader
           user={user}
+          avatarUrl={avatarUrl}
           navItems={navItems}
           onNavigate={navigatePublic}
           onSignOut={logout}
@@ -172,7 +229,20 @@ function App() {
 
         {logoutError && <p className="auth-global-error" role="alert">{logoutError}</p>}
 
-        {activePath === '/documents' ? (
+        {activePath === '/settings' ? (
+          <Suspense fallback={<div className="settings-loading" role="status">Loading your settings…</div>}>
+            <SettingsPage
+              key={user?.id || 'anonymous'}
+              user={user}
+              navItems={navItems}
+              onNavigate={navigatePublic}
+              themeMode={themeMode}
+              onThemeModeChange={setThemeMode}
+              appearance={appearance}
+              onAppearanceChange={next => setAppearance(current => ({ ...current, ...next }))}
+            />
+          </Suspense>
+        ) : activePath === '/documents' ? (
           <Suspense fallback={<div className="documents-loading" role="status">Loading your document library...</div>}>
             <DocumentsPage user={user} />
           </Suspense>
@@ -218,7 +288,10 @@ function App() {
           <Suspense fallback={<div className="sp-loading" role="status">Loading your Study Planner...</div>}>
             <StudyPlannerPage key={user?.id || 'anonymous'} user={user} />
           </Suspense>
-<<<<<<< HEAD
+        ) : activePath === '/exam-countdown' ? (
+          <Suspense fallback={<div className="ec-loading" role="status">Loading your Exam Countdown...</div>}>
+            <ExamCountdownPage key={user?.id || 'anonymous'} user={user} onNavigate={navigatePublic} />
+          </Suspense>
         ) : activePath === '/mistake-book' ? (
           <Suspense fallback={<div className="mb-loading" role="status">Loading your Mistake Book...</div>}>
             <MistakeBookPage key={user?.id || 'anonymous'} user={user} />
@@ -226,11 +299,10 @@ function App() {
         ) : activePath === '/progress' ? (
           <Suspense fallback={<div className="progress-loading-overlay" role="status">Loading your learning progress...</div>}>
             <ProgressPage key={user?.id || 'anonymous'} user={user} onNavigate={navigatePublic} />
-=======
+          </Suspense>
         ) : activePath === '/achievements' ? (
           <Suspense fallback={<div className="dashboard-loading" role="status">Loading your achievements...</div>}>
             <AchievementsPage key={user?.id} user={user} onNavigate={navigatePublic} />
->>>>>>> origin/shashank
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">

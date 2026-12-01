@@ -19,6 +19,32 @@ const maxAiDocumentSize = 8 * 1024 * 1024
 const maxMessageChars = 6000
 const maxAttachedDocuments = 3
 const conversationColumns = 'id,user_id,title,subject,grade,board,topic,explanation_style,created_at,updated_at'
+const responseStyleToLabel = {
+  clear: 'Clear and simple',
+  'step-by-step': 'Step by step',
+  examples: 'Use examples',
+  summary: 'Concise summary',
+  exam: 'Exam preparation',
+}
+const defaultExplanationStyle = preferences => responseStyleToLabel[preferences?.responseStyle] || explanationStyles[0]
+const getConfiguredAiPreferences = user => {
+  const preferences = user?.user_metadata?.studymate_settings?.ai || {}
+  const studyPreferences = user?.user_metadata?.studymate_settings?.study || {}
+  return {
+    explanationLength: ['simple', 'standard', 'detailed', 'exam'].includes(preferences.explanationLength) ? preferences.explanationLength : 'standard',
+    explanationDifficulty: ['beginner', 'standard', 'advanced'].includes(preferences.explanationDifficulty) ? preferences.explanationDifficulty : 'standard',
+    responseStyle: ['clear', 'step-by-step', 'examples', 'summary', 'exam'].includes(preferences.responseStyle) ? preferences.responseStyle : 'clear',
+    includeExamples: preferences.includeExamples !== false,
+    stepByStep: preferences.stepByStep !== false,
+    showFormulas: preferences.showFormulas !== false,
+    learningStyle: ['step-by-step', 'short', 'detailed', 'examples-first', 'visual', 'practice-first'].includes(studyPreferences.learningStyle)
+      ? studyPreferences.learningStyle
+      : 'step-by-step',
+    preferredExplanationStyle: ['step-by-step', 'short', 'detailed', 'examples-first', 'exam-oriented'].includes(studyPreferences.explanationStyle)
+      ? studyPreferences.explanationStyle
+      : 'step-by-step',
+  }
+}
 const quickPrompts = [
   { title: 'Explain a concept', prompt: 'Explain this concept clearly, then check my understanding.' },
   { title: 'Solve a math problem', prompt: 'Help me solve this problem step by step: ' },
@@ -127,6 +153,16 @@ function HistoryItem({ conversation, active, renaming, disabled, onOpen, onRenam
 }
 
 export default function AIStudioPage({ user }) {
+  const aiPreferences = user?.user_metadata?.studymate_settings?.ai || {}
+  const studyPreferences = user?.user_metadata?.studymate_settings?.study || {}
+  const defaultSubject = (typeof aiPreferences.defaultSubject === 'string' ? aiPreferences.defaultSubject.trim() : '')
+    || (Array.isArray(studyPreferences.preferredSubjects) && typeof studyPreferences.preferredSubjects[0] === 'string' ? studyPreferences.preferredSubjects[0] : '')
+    || 'General Learning'
+  const defaultGrade = typeof aiPreferences.defaultGrade === 'string' ? aiPreferences.defaultGrade.trim() : ''
+  const defaultBoard = typeof aiPreferences.defaultBoard === 'string' ? aiPreferences.defaultBoard.trim() : ''
+  const defaultDifficulty = ['Easy', 'Medium', 'Hard'].includes(studyPreferences.defaultQuestionDifficulty)
+    ? studyPreferences.defaultQuestionDifficulty
+    : 'Medium'
   const fileInputRef = useRef(null)
   const composerRef = useRef(null)
   const sendLock = useRef(false)
@@ -143,13 +179,13 @@ export default function AIStudioPage({ user }) {
   const [documentSearch, setDocumentSearch] = useState('')
   const [documentSubject, setDocumentSubject] = useState('')
   const [draft, setDraft] = useState('')
-  const [subject, setSubject] = useState('General Learning')
+  const [subject, setSubject] = useState(defaultSubject)
   const [selectedTool, setSelectedTool] = useState('explain-topic')
-  const [difficulty, setDifficulty] = useState('Medium')
-  const [grade, setGrade] = useState('')
-  const [board, setBoard] = useState('')
+  const [difficulty, setDifficulty] = useState(defaultDifficulty)
+  const [grade, setGrade] = useState(defaultGrade)
+  const [board, setBoard] = useState(defaultBoard)
   const [topic, setTopic] = useState('')
-  const [explanationStyle, setExplanationStyle] = useState(explanationStyles[0])
+  const [explanationStyle, setExplanationStyle] = useState(() => defaultExplanationStyle(aiPreferences))
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyReady, setHistoryReady] = useState(false)
   const [aiConnected, setAiConnected] = useState(false)
@@ -190,6 +226,7 @@ export default function AIStudioPage({ user }) {
     ))
   }, [availableDocuments, documentSearch, documentSubject])
   const notReadyAttachments = attachments.filter(document => document.status !== 'ready')
+  const subjectOptions = [...new Set([...subjects, subject])]
 
   function updateConversation(id, updates) {
     setConversations(current => {
@@ -294,11 +331,11 @@ export default function AIStudioPage({ user }) {
       setDocumentPickerOpen(false)
       setRenamingId(null)
       setAiConnected(false)
-      setSubject('General Learning')
-      setGrade('')
-      setBoard('')
+      setSubject(defaultSubject)
+      setGrade(defaultGrade)
+      setBoard(defaultBoard)
       setTopic('')
-      setExplanationStyle(explanationStyles[0])
+      setExplanationStyle(defaultExplanationStyle(aiPreferences))
       if (!user?.id || !supabase) {
         if (active) {
           setHistoryError('Sign in to use persistent AI conversations.')
@@ -494,11 +531,11 @@ export default function AIStudioPage({ user }) {
         setTopic(next.topic || '')
         setExplanationStyle(next.explanation_style || explanationStyles[0])
       } else {
-        setSubject('General Learning')
-        setGrade('')
-        setBoard('')
+        setSubject(defaultSubject)
+        setGrade(defaultGrade)
+        setBoard(defaultBoard)
         setTopic('')
-        setExplanationStyle(explanationStyles[0])
+        setExplanationStyle(defaultExplanationStyle(aiPreferences))
       }
     }
     setRenamingId(null)
@@ -509,7 +546,16 @@ export default function AIStudioPage({ user }) {
       body: {
         messages: getRecentMessages(conversationMessages).map(message => ({ role: message.role, content: message.content })),
         documentIds,
-        context: { subject, grade, board, topic, explanationStyle, studyMode: selectedTool, difficulty },
+        context: {
+          subject,
+          grade,
+          board,
+          topic,
+          explanationStyle,
+          studyMode: selectedTool,
+          difficulty,
+          learningPreferences: getConfiguredAiPreferences(user),
+        },
       },
     })
     if (error) {
@@ -1028,7 +1074,7 @@ export default function AIStudioPage({ user }) {
           <label>
             <span>Subject</span>
             <select disabled={historyLoading || !historyReady} value={subject} onChange={event => { setSubject(event.target.value); saveContextLater({ subject: event.target.value }) }}>
-              {subjects.map(option => <option key={option}>{option}</option>)}
+              {subjectOptions.map(option => <option key={option}>{option}</option>)}
             </select>
           </label>
           <label>

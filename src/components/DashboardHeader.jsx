@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react'
 import { Bell, ChevronDown, LogOut, Search, Settings, UserRound, X } from 'lucide-react'
 
 function displayName(user) {
-  return user?.user_metadata?.full_name?.trim()
+  return user?.user_metadata?.display_name?.trim()
+    || user?.user_metadata?.full_name?.trim()
     || user?.user_metadata?.name?.trim()
     || user?.email?.split('@')[0]
     || 'StudyMate student'
 }
 
-export default function DashboardHeader({ user, navItems, onNavigate, onSignOut, onOpenNavigation, navigationOpen }) {
+export default function DashboardHeader({ user, avatarUrl = '', navItems, onNavigate, onSignOut, onOpenNavigation, navigationOpen }) {
   const [query, setQuery] = useState('')
   const [openPanel, setOpenPanel] = useState('')
   const name = displayName(user)
@@ -105,14 +106,14 @@ export default function DashboardHeader({ user, navItems, onNavigate, onSignOut,
             aria-expanded={openPanel === 'profile'}
             onClick={() => setOpenPanel(current => current === 'profile' ? '' : 'profile')}
           >
-            <span className="profile-initials">{initials || <UserRound size={17} />}</span>
+            <span className="profile-initials">{avatarUrl ? <img src={avatarUrl} alt="" /> : initials || <UserRound size={17} />}</span>
             <span className="header-profile-name">{name}</span>
             <ChevronDown size={15} />
           </button>
           {openPanel === 'profile' && (
             <section className="header-dropdown profile-dropdown" aria-label="Profile menu">
               <div className="profile-dropdown-summary">
-                <span className="profile-initials">{initials || <UserRound size={17} />}</span>
+                <span className="profile-initials">{avatarUrl ? <img src={avatarUrl} alt="" /> : initials || <UserRound size={17} />}</span>
                 <div><strong>{name}</strong><small>{user?.email || 'Signed-in StudyMate account'}</small></div>
               </div>
               <button type="button" onClick={() => navigate('/settings')}><Settings size={16} /> Settings</button>

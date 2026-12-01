@@ -41,7 +41,7 @@ function shiftDateKey(dateKey, days) {
 
 function errorWithMigration(error) {
   if (error?.code === 'PGRST202' || error?.code === 'PGRST205' || error?.code === '42P01') {
-    return new Error('Achievements need their database migration. Apply supabase/migrations/20261201142700_achievements.sql, then reload this page.')
+    return new Error('An achievements or activity integration migration is missing. Apply the required Supabase migrations, then reload this page.')
   }
   return new Error(error?.message || 'Achievements could not be loaded.')
 }
@@ -86,12 +86,12 @@ export async function loadAchievements(userId) {
   const { error: refreshError } = await supabase.rpc('refresh_my_achievement_progress', { p_time_zone: timeZone })
   if (refreshError) throw errorWithMigration(refreshError)
 
-  const [baseRows, activityEvents, focusSessions] = await Promise.all([
+  const [baseRows, activityEvents, focusSessions, flashcardReviews, examChapters, examRevisions, mockTests, questionMetricsResult] = await Promise.all([
     loadRows(userId),
     loadAllOwnedRows(
       'achievement_activity_events',
       userId,
-      'id,event_type,activity,source_key,title,xp_earned,occurred_at',
+      'id,event_type,activity,source_key,title,xp_earned,occurred_at,metadata',
       'occurred_at',
     ),
     loadAllOwnedRows(
@@ -100,7 +100,33 @@ export async function loadAchievements(userId) {
       'id,planned_seconds,started_at,ended_at,status',
       'started_at',
     ),
+    loadAllOwnedRows(
+      'flashcard_reviews',
+      userId,
+      'id,flashcard_id,response,reviewed_at',
+      'reviewed_at',
+    ),
+    loadAllOwnedRows(
+      'exam_chapters',
+      userId,
+      'id,completion_status,completed_at',
+      'completed_at',
+    ),
+    loadAllOwnedRows(
+      'exam_revisions',
+      userId,
+      'id,status,scheduled_at,completed_at',
+      'scheduled_at',
+    ),
+    loadAllOwnedRows(
+      'exam_mock_tests',
+      userId,
+      'id,exam_id,subject_id,test_date,total_marks,obtained_marks,status,completed_at,created_at,updated_at',
+      'test_date',
+    ),
+    supabase.rpc('get_my_daily_question_achievement_metrics'),
   ])
+  if (questionMetricsResult.error) throw errorWithMigration(questionMetricsResult.error)
   const [profile, levels, definitions, studentAchievements, challenges, transactions] = baseRows
 
   const nowKey = dateKeyForNow(timeZone)
@@ -109,6 +135,42 @@ export async function loadAchievements(userId) {
   const activityDates = verifiedEvents.map(event => localDateKey(event.occurred_at, timeZone))
   const streaks = calculateStreaks(activityDates, nowKey)
   const focusSeconds = completedFocusSessions.reduce((total, session) => total + Number(session.planned_seconds || 0), 0)
+  const questionMetrics = questionMetricsResult.data?.[0] || {
+    attempt_count: 0,
+    correct_count: 0,
+    most_in_one_day: 0,
+  }
+  const reviewedFlashcardIds = new Set(flashcardReviews.map(review => review.flashcard_id))
+  const knownFlashcardIds = new Set(flashcardReviews
+    .filter(review => review.response === 'know_it')
+    .map(review => review.flashcard_id))
+  const flashcardCountByDate = new Map()
+  for (const review of flashcardReviews) {
+    const date = localDateKey(review.reviewed_at, timeZone)
+    const cards = flashcardCountByDate.get(date) || new Set()
+    cards.add(review.flashcard_id)
+    flashcardCountByDate.set(date, cards)
+  }
+  const completedMockTests = mockTests.filter(test => (
+    test.status === 'completed' && test.obtained_marks !== null && Number(test.total_marks) > 0
+  ))
+  const orderedMockTests = completedMockTests
+    .slice()
+    .sort((left, right) => {
+      const completedAtDiff = new Date(left.completed_at || left.updated_at || left.created_at).getTime()
+        - new Date(right.completed_at || right.updated_at || right.created_at).getTime()
+      if (completedAtDiff) return completedAtDiff
+      const testDateDiff = left.test_date.localeCompare(right.test_date)
+      return testDateDiff || left.id.localeCompare(right.id)
+    })
+  const previousMockScores = new Map()
+  let mockScoreImprovement = 0
+  for (const test of orderedMockTests) {
+    const key = `${test.exam_id}:${test.subject_id}`
+    const score = Number(test.obtained_marks) / Number(test.total_marks)
+    if (previousMockScores.has(key) && score > previousMockScores.get(key)) mockScoreImprovement = 1
+    previousMockScores.set(key, score)
+  }
   const weeklyTaskCounts = new Map()
   for (const event of verifiedEvents.filter(item => item.activity === 'planner_task')) {
     const week = weekStartKey(localDateKey(event.occurred_at, timeZone))
@@ -187,6 +249,25 @@ export async function loadAchievements(userId) {
       focusLastWeek,
       tasksThisWeek,
       tasksLastWeek,
+      flashcardsStudied: reviewedFlashcardIds.size,
+      flashcardsKnown: knownFlashcardIds.size,
+      flashcardDecks: verifiedEvents.filter(event => event.activity === 'flashcard_deck').length,
+      practiceQuestions: Number(questionMetrics.attempt_count),
+      practiceAccuracy: Number(questionMetrics.attempt_count)
+        ? Math.round((Number(questionMetrics.correct_count) / Number(questionMetrics.attempt_count)) * 100)
+        : 0,
+      practiceAccuracyProgress: awardMap.get('accuracy-star')?.progress || 0,
+      examMilestones: examChapters.filter(chapter => chapter.completion_status === 'completed').length,
+      revisionTasks: examRevisions.filter(revision => revision.status === 'completed').length,
+      mockTests: completedMockTests.length,
+      mockScoreImprovement,
+      dailyGoals: awardMap.get('goal-getter')?.progress || 0,
+      weeklyGoals: awardMap.get('weekly-winner')?.progress || 0,
+      mostQuestionsInDay: Number(questionMetrics.most_in_one_day),
+      mostFlashcardsInDay: Math.max(0, ...[...flashcardCountByDate.values()].map(cards => cards.size)),
+      bestMockScore: completedMockTests.reduce((best, test) => (
+        Math.max(best, Number(test.obtained_marks) / Number(test.total_marks) * 100)
+      ), 0),
     },
     timeZone,
   }

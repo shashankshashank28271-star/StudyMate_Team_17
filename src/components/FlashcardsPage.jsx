@@ -675,16 +675,15 @@ export default function FlashcardsPage({ user }) {
     }
     setBusy(true)
     try {
-      await saveFlashcardDeck(user.id, draft)
-      const previousDeckId = draft.id
+      const savedDeck = await saveFlashcardDeck(user.id, draft)
+      const savedDeckId = savedDeck?.id || draft.id
       const refreshed = await getFlashcardLibrary(user.id)
       setLibrary(refreshed)
       setCreator(null)
       setDraft(null)
-      setToast(previousDeckId ? 'Your deck has been updated.' : 'Your flashcard deck is saved.')
+      setToast(draft.id ? 'Your deck has been updated.' : 'Your flashcard deck is saved.')
       if (startStudy) {
-        const deck = refreshed.decks.find(item => item.id === previousDeckId)
-          || refreshed.decks.find(item => item.title === draft.title.trim() && item.created_at)
+        const deck = refreshed.decks.find(item => item.id === savedDeckId)
         if (deck?.cards.length) startStudySession(deck)
       }
     } catch (error) {

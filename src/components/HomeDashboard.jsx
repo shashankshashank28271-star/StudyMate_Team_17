@@ -150,7 +150,8 @@ function TodayFocus({ snapshot, updateTasks, onTaskCompleted }) {
 }
 
 export default function HomeDashboard({ user, onNavigate }) {
-  const studentName = user?.user_metadata?.full_name?.trim()
+  const studentName = user?.user_metadata?.display_name?.trim()
+    || user?.user_metadata?.full_name?.trim()
     || user?.user_metadata?.name?.trim()
     || user?.email?.split('@')[0]
   const firstName = studentName?.split(/\s+/)[0]

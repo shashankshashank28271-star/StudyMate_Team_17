@@ -153,7 +153,10 @@ export default function FocusRoomPage({ user }) {
   const [syncMessage, setSyncMessage] = useState(initialData.error)
   const [audioMessage, setAudioMessage] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [deepFocus, setDeepFocus] = useState(false)
+  const [deepFocus, setDeepFocus] = useState(() => Boolean(
+    initialData.data.preferences.deepFocusDefault
+      || user?.user_metadata?.studymate_settings?.focus?.deepFocusDefault,
+  ))
   const [activeTaskId, setActiveTaskId] = useState(initialData.data.activeTaskId || '')
   const [linkedPlannerTask, setLinkedPlannerTask] = useState(null)
   const [linkedPlannerTaskLoading, setLinkedPlannerTaskLoading] = useState(Boolean(linkedPlannerTaskId))

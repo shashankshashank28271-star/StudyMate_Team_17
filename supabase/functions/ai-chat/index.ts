@@ -37,6 +37,16 @@ type LearningContext = {
   explanationStyle: string
   studyMode: string
   difficulty: string
+  learningPreferences: {
+    explanationLength: string
+    explanationDifficulty: string
+    responseStyle: string
+    includeExamples: boolean
+    stepByStep: boolean
+    showFormulas: boolean
+    learningStyle: string
+    preferredExplanationStyle: string
+  }
 }
 
 type ChatMessage = {
@@ -277,8 +287,16 @@ function cleanText(value: unknown, limit: number) {
 
 function getOptionalContext(value: unknown): LearningContext {
   const context = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const rawPreferences = context.learningPreferences && typeof context.learningPreferences === 'object'
+    ? context.learningPreferences as Record<string, unknown>
+    : {}
   const studyMode = cleanText(context.studyMode, 40)
   const difficulty = cleanText(context.difficulty, 20)
+  const explanationLength = cleanText(rawPreferences.explanationLength, 20)
+  const explanationDifficulty = cleanText(rawPreferences.explanationDifficulty, 20)
+  const responseStyle = cleanText(rawPreferences.responseStyle, 20)
+  const learningStyle = cleanText(rawPreferences.learningStyle, 24)
+  const preferredExplanationStyle = cleanText(rawPreferences.preferredExplanationStyle, 24)
   return {
     subject: cleanText(context.subject, 80),
     grade: cleanText(context.grade, 40),
@@ -287,6 +305,16 @@ function getOptionalContext(value: unknown): LearningContext {
     explanationStyle: cleanText(context.explanationStyle, 60),
     studyMode: ['explain-topic', 'summarize-notes', 'solve-doubt'].includes(studyMode) ? studyMode : '',
     difficulty: challengeDifficulties.has(difficulty) && difficulty !== 'Mixed' ? difficulty : '',
+    learningPreferences: {
+      explanationLength: ['simple', 'standard', 'detailed', 'exam'].includes(explanationLength) ? explanationLength : '',
+      explanationDifficulty: ['beginner', 'standard', 'advanced'].includes(explanationDifficulty) ? explanationDifficulty : '',
+      responseStyle: ['clear', 'step-by-step', 'examples', 'summary', 'exam'].includes(responseStyle) ? responseStyle : '',
+      includeExamples: rawPreferences.includeExamples !== false,
+      stepByStep: rawPreferences.stepByStep !== false,
+      showFormulas: rawPreferences.showFormulas !== false,
+      learningStyle: ['step-by-step', 'short', 'detailed', 'examples-first', 'visual', 'practice-first'].includes(learningStyle) ? learningStyle : '',
+      preferredExplanationStyle: ['step-by-step', 'short', 'detailed', 'examples-first', 'exam-oriented'].includes(preferredExplanationStyle) ? preferredExplanationStyle : '',
+    },
   }
 }
 
@@ -431,6 +459,10 @@ type StudyPlanRequest = {
   breakDurationMinutes: number
   includeRevision: boolean
   includeMockTests: boolean
+  completedTopics: Array<{ subject: string; topic: string }>
+  dailyGoalMinutes: number
+  revisionRequirements: string
+  mockTestCount: number
 }
 
 function plannerTimeMinutes(value: string) {
@@ -478,6 +510,9 @@ function getStudyPlanRequest(value: unknown): StudyPlanRequest {
   const dailyAvailableHours = Number(input.dailyAvailableHours)
   const sessionDurationMinutes = Number(input.sessionDurationMinutes)
   const breakDurationMinutes = Number(input.breakDurationMinutes)
+  const dailyGoalMinutes = Number(input.dailyGoalMinutes ?? Math.min(120, Math.floor(dailyAvailableHours * 60)))
+  const revisionRequirements = cleanText(input.revisionRequirements, 1200)
+  const mockTestCount = Number(input.mockTestCount ?? (input.includeMockTests === true ? 1 : 0))
   if (!['daily', 'weekly', 'exam', 'revision', 'custom'].includes(planType)) throw new HttpError(400, 'Choose a supported study plan type.')
   if (!dateIsValid(startDate) || !dateIsValid(endDate) || endDate < startDate) throw new HttpError(400, 'Choose a valid study plan date range.')
   const rangeLength = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000
@@ -509,6 +544,21 @@ function getStudyPlanRequest(value: unknown): StudyPlanRequest {
   if (!Number.isInteger(breakDurationMinutes) || breakDurationMinutes < 0 || breakDurationMinutes > 60) {
     throw new HttpError(400, 'Break duration must be between 0 and 60 minutes.')
   }
+  if (!Number.isInteger(dailyGoalMinutes) || dailyGoalMinutes < 15 || dailyGoalMinutes > 960) {
+    throw new HttpError(400, 'The daily study goal must be between 15 minutes and 16 hours.')
+  }
+  if (!Number.isInteger(mockTestCount) || mockTestCount < 0 || mockTestCount > 10) {
+    throw new HttpError(400, 'Choose between 0 and 10 mock tests for the generated plan.')
+  }
+  const completedTopics = Array.isArray(input.completedTopics)
+    ? input.completedTopics.slice(0, 120).map(value => {
+      const completed = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+      return {
+        subject: cleanText(completed.subject, 80),
+        topic: cleanText(completed.topic, 160),
+      }
+    }).filter(item => item.subject && item.topic)
+    : []
   return {
     planType,
     startDate,
@@ -527,6 +577,10 @@ function getStudyPlanRequest(value: unknown): StudyPlanRequest {
     breakDurationMinutes,
     includeRevision: input.includeRevision === true,
     includeMockTests: input.includeMockTests === true,
+    completedTopics,
+    dailyGoalMinutes,
+    revisionRequirements,
+    mockTestCount,
   }
 }
 
@@ -542,6 +596,7 @@ function parseStudyPlan(text: string, request: StudyPlanRequest) {
   }
 
   const subjectNames = new Map(request.subjects.map(subject => [subject.name.toLocaleLowerCase(), subject.name]))
+  const completedTopics = new Set(request.completedTopics.map(item => `${item.subject.toLocaleLowerCase()}::${item.topic.toLocaleLowerCase()}`))
   const startLimit = plannerTimeMinutes(request.preferredStartTime)
   const endLimit = plannerTimeMinutes(request.preferredEndTime)
   const maxDailyMinutes = Math.floor(request.dailyAvailableHours * 60)
@@ -572,6 +627,15 @@ function parseStudyPlan(text: string, request: StudyPlanRequest) {
       || (deadline && (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || deadline < scheduledDate))
     ) {
       throw new HttpError(502, 'The AI returned a study session with invalid details or dates.')
+    }
+    if (category === 'learn' && completedTopics.has(`${subject.toLocaleLowerCase()}::${topic.toLocaleLowerCase()}`)) {
+      throw new HttpError(422, 'The generated plan scheduled a completed chapter as new learning. Regenerate the plan.')
+    }
+    if (category === 'revision' && !request.includeRevision) {
+      throw new HttpError(422, 'The generated plan included revision sessions that were not requested.')
+    }
+    if (category === 'mock_test' && !request.includeMockTests) {
+      throw new HttpError(422, 'The generated plan included mock tests that were not requested.')
     }
     const start = plannerTimeMinutes(startTime)
     const end = start + durationMinutes
@@ -613,6 +677,10 @@ function parseStudyPlan(text: string, request: StudyPlanRequest) {
       }
     }
   }
+  const mockSessionCount = sessions.filter(session => session.category === 'mock_test').length
+  if (request.includeMockTests && mockSessionCount !== request.mockTestCount) {
+    throw new HttpError(422, `The generated plan included ${mockSessionCount} mock tests instead of the requested ${request.mockTestCount}. Regenerate it.`)
+  }
   return { title: value.title.trim(), sessions }
 }
 
@@ -622,6 +690,7 @@ async function generateStudyPlan(apiKey: string, value: unknown) {
   const subjectContext = request.subjects.map(subject => (
     `${subject.name}${subject.topics.length ? `: ${subject.topics.join(', ')}` : ''}`
   )).join('\n')
+  const completedTopicContext = request.completedTopics.map(item => `${item.subject}: ${item.topic}`).join('\n')
   const context = [
     `Plan type: ${request.planType}`,
     `Plan dates: ${request.startDate} through ${request.endDate}`,
@@ -630,14 +699,17 @@ async function generateStudyPlan(apiKey: string, value: unknown) {
     `Available weekdays: ${allowedDays}`,
     `Daily study window: ${request.preferredStartTime}-${request.preferredEndTime}`,
     `Maximum total study time each available day: ${request.dailyAvailableHours} hours`,
+    `Student's daily study goal: ${request.dailyGoalMinutes} minutes, without exceeding the available daily maximum`,
     `Maximum preferred session length: ${request.sessionDurationMinutes} minutes`,
     `Minimum rest break between sessions: ${request.breakDurationMinutes} minutes`,
     request.schoolHours ? `School/college hours to avoid:\n${request.schoolHours}` : '',
     request.commitments ? `Other commitments to avoid:\n${request.commitments}` : '',
     request.weakSubjects.length ? `Student-identified subjects to prioritize (do not infer others): ${request.weakSubjects.join(', ')}` : '',
     request.strongSubjects.length ? `Student-identified stronger subjects: ${request.strongSubjects.join(', ')}` : '',
+    completedTopicContext ? `Already completed topics (do not schedule these as learning tasks):\n${completedTopicContext}` : '',
+    request.revisionRequirements ? `Student's revision requirements:\n${request.revisionRequirements}` : '',
     `Include spaced revision: ${request.includeRevision ? 'yes' : 'no'}`,
-    `Include mock tests: ${request.includeMockTests ? 'yes' : 'no'}`,
+    `Include mock tests: ${request.includeMockTests ? `yes, schedule ${request.mockTestCount || 1}` : 'no'}`,
   ].filter(Boolean).join('\n\n')
 
   const result = await geminiRequest(apiKey, {
@@ -650,6 +722,8 @@ async function generateStudyPlan(apiKey: string, value: unknown) {
           'Never overlap sessions, school/college hours, or commitments. Keep total daily study time within the stated limit and each session within the stated preferred duration.',
           'Leave at least the stated break between sessions. Use the supplied local calendar dates and 24-hour HH:mm times; do not convert time zones.',
           'Distribute work across the date range, prefer a little extra repetition for explicitly named weak subjects, and schedule revision/mock tests only when requested.',
+          'When mock tests are requested, schedule the exact requested count. Do not invent extra subjects or chapters.',
+          'Do not schedule a completed topic as new learning. If revisiting one is useful and revision was requested, label the session as revision.',
           'Return JSON with a plan title and sessions. Every session must include all schema fields. Use an empty deadline or notes string when not applicable.',
         ].join('\n'),
       }],
@@ -2623,8 +2697,33 @@ async function handleRequest(request: Request) {
 
     const context = getOptionalContext(payload.context)
     const contextLines = Object.entries(context)
-      .filter(([, value]) => value)
+      .filter(([key, value]) => key !== 'learningPreferences' && value)
       .map(([key, value]) => `${key}: ${value}`)
+    const preference = context.learningPreferences
+    const preferenceInstructions = [
+      preference.explanationLength === 'simple' ? 'Keep explanations concise and use accessible language.' : '',
+      preference.explanationLength === 'detailed' ? 'Provide a detailed explanation with useful intermediate reasoning.' : '',
+      preference.explanationLength === 'exam' ? 'Emphasize exam-ready methods, key definitions, and likely assessment expectations.' : '',
+      preference.explanationDifficulty === 'beginner' ? 'Assume beginner-level prior knowledge unless the question requires otherwise.' : '',
+      preference.explanationDifficulty === 'advanced' ? 'Use advanced terminology when useful, but define specialized terms.' : '',
+      preference.responseStyle === 'step-by-step' ? 'Prefer numbered step-by-step explanations.' : '',
+      preference.responseStyle === 'examples' ? 'Use a relevant example to illustrate the main idea.' : '',
+      preference.responseStyle === 'summary' ? 'Prefer a concise summary and avoid unnecessary detail.' : '',
+      preference.responseStyle === 'exam' ? 'Use an exam-oriented response style.' : '',
+      preference.preferredExplanationStyle === 'step-by-step' ? 'Use the student’s preferred step-by-step explanation style.' : '',
+      preference.preferredExplanationStyle === 'short' ? 'Use the student’s preferred short explanation style.' : '',
+      preference.preferredExplanationStyle === 'detailed' ? 'Use the student’s preferred detailed explanation style.' : '',
+      preference.preferredExplanationStyle === 'examples-first' ? 'Begin with a relevant example before explaining the general rule, as preferred by the student.' : '',
+      preference.preferredExplanationStyle === 'exam-oriented' ? 'Use the student’s preferred exam-oriented explanation style.' : '',
+      preference.learningStyle === 'short' ? 'Prefer short explanations.' : '',
+      preference.learningStyle === 'detailed' ? 'Prefer thorough explanations with useful context.' : '',
+      preference.learningStyle === 'examples-first' ? 'Begin with a relevant example before explaining the general rule.' : '',
+      preference.learningStyle === 'visual' ? 'Use a simple visual or structured representation when it meaningfully helps and is supported in text.' : '',
+      preference.learningStyle === 'practice-first' ? 'Use a brief practice prompt or check-for-understanding when appropriate.' : '',
+      preference.includeExamples ? 'Include an example where it helps explain the answer.' : 'Do not add examples unless needed to answer the question.',
+      preference.stepByStep ? 'Show the essential steps for multi-step problems.' : 'Keep the solution direct unless the student requests steps.',
+      preference.showFormulas ? 'Show relevant formulas where appropriate.' : 'Avoid adding formulas unless needed for correctness.',
+    ].filter(Boolean)
     const latestQuestion = messages[messages.length - 1].parts[0].text
     const documentExcerpts = attachedDocuments.length
       ? getRelevantDocumentExcerpts(attachedDocuments, latestQuestion)
@@ -2634,6 +2733,7 @@ async function handleRequest(request: Request) {
       'Explain concepts accurately and clearly. Use steps for problem solving, examples where useful, and concise summaries when requested.',
       'Do not assume the student’s grade, board, or syllabus. Use only learning context explicitly provided below.',
       'Format responses with readable Markdown. Use LaTeX delimiters for mathematical expressions when useful.',
+      ...preferenceInstructions,
       context.studyMode === 'explain-topic' ? 'Explain the topic in a clear step-by-step breakdown and include at least one relevant example.' : '',
       context.studyMode === 'summarize-notes' ? 'Create concise exam-revision bullets from the student’s pasted notes and attached documents. Do not invent details missing from the source material.' : '',
       context.studyMode === 'solve-doubt' ? 'Solve the student’s academic doubt step by step, showing the reasoning and verifying the result where possible.' : '',

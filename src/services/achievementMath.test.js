@@ -27,3 +27,19 @@ test('does not report metrics for activity sources without persisted records', (
   assert.equal(getMetricValue('focus_sessions', { focusSessions: 4 }), 4)
   assert.equal(getMetricValue('practice_questions', { focusSessions: 4 }), null)
 })
+
+test('reads connected flashcard, practice, and exam metrics', () => {
+  const stats = {
+    flashcardsStudied: 50,
+    flashcardsKnown: 12,
+    practiceQuestions: 20,
+    practiceAccuracyProgress: 80,
+    examMilestones: 3,
+  }
+
+  assert.equal(getMetricValue('flashcards_studied', stats), 50)
+  assert.equal(getMetricValue('flashcards_known', stats), 12)
+  assert.equal(getMetricValue('practice_questions', stats), 20)
+  assert.equal(getMetricValue('practice_accuracy', stats), 80)
+  assert.equal(getMetricValue('exam_milestones', stats), 3)
+})

@@ -48,6 +48,13 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); }
+html[data-larger-text="true"] { font-size: 112.5%; }
+:root[data-reduced-motion="true"] *, :root[data-reduced-motion="true"] *::before, :root[data-reduced-motion="true"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: .01ms !important;
+}
 button, input { font: inherit; }
 button { cursor: pointer; }
 
@@ -65,7 +72,8 @@ button { cursor: pointer; }
 .sidebar-theme:hover { background: var(--surface); }
 .profile-row { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 9px; padding: 3px; color: var(--text); text-align: left; background: transparent; }
 .profile-row:hover { background: var(--surface); }
-.profile-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: var(--navy); background: var(--powder-blue); }
+.profile-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; overflow: hidden; border-radius: 50%; color: var(--navy); background: var(--powder-blue); }
+.profile-avatar img, .profile-initials img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .profile-row > span:last-child { display: flex; flex-direction: column; }
 .profile-row strong { font-size: 11px; }.profile-row small { margin-top: 2px; color: var(--muted); font-size: 10px; }
 .logout-button { width: 30px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border: 0; border-radius: 8px; color: var(--muted); background: transparent; }

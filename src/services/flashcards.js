@@ -140,7 +140,7 @@ export async function saveFlashcardDeck(userId, draft) {
     })),
   })
   if (error) throw new Error(`Could not save your deck: ${error.message}`)
-  return data
+  return Array.isArray(data) ? data[0] : data
 }
 
 export async function deleteFlashcardDeck(userId, deckId) {
