@@ -268,9 +268,11 @@ function normalizeFocusRow(row) {
   }
 }
 
-export async function loadStudyPlannerData(userId) {
+export async function loadStudyPlannerData(userId, { includeFocusSessions = true } = {}) {
   const local = readPlannerLocalData(userId)
-  const { sessions: localSessions, error: localFocusError } = localFocusSessions(userId)
+  const { sessions: localSessions, error: localFocusError } = includeFocusSessions
+    ? localFocusSessions(userId)
+    : { sessions: [], error: null }
   if (!isSupabaseConfigured || !supabase) {
     return {
       data: local,
@@ -286,7 +288,9 @@ export async function loadStudyPlannerData(userId) {
     supabase.from('study_planner_plans').select('*').eq('user_id', userId).order('start_date', { ascending: false }).limit(500),
     supabase.from('study_planner_preferences').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('study_planner_reminders').select('*').eq('user_id', userId).limit(1000),
-    supabase.from('focus_room_sessions').select('id,planner_task_id,started_at,actual_duration_seconds,session_type').eq('user_id', userId).eq('session_type', 'focus').order('started_at', { ascending: false }).limit(5000),
+    includeFocusSessions
+      ? supabase.from('focus_room_sessions').select('id,planner_task_id,started_at,actual_duration_seconds,session_type').eq('user_id', userId).eq('session_type', 'focus').order('started_at', { ascending: false }).limit(5000)
+      : Promise.resolve({ data: [], error: null }),
   ])
   const coreError = tasksResult.error || plansResult.error || preferencesResult.error || remindersResult.error
   if (coreError) {

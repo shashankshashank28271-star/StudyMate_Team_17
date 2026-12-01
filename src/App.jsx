@@ -19,6 +19,8 @@ import './styles/practice-zone.css'
 import './styles/focus-room.css'
 import './styles/study-planner.css'
 import './styles/mistake-book.css'
+import './styles/progress.css'
+import './styles/flashcards.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
@@ -30,6 +32,8 @@ const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
 const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
 const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
 const MistakeBookPage = lazy(() => import('./components/MistakeBookPage'))
+const ProgressPage = lazy(() => import('./components/ProgressPage'))
+const FlashcardsPage = lazy(() => import('./components/FlashcardsPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -168,6 +172,10 @@ function App() {
           <Suspense fallback={<div className="documents-loading" role="status">Loading your document library...</div>}>
             <DocumentsPage user={user} />
           </Suspense>
+        ) : activePath === '/flashcards' ? (
+          <Suspense fallback={<div className="fc-loading" role="status">Loading your flashcards...</div>}>
+            <FlashcardsPage key={user?.id || 'anonymous'} user={user} />
+          </Suspense>
         ) : activePath === '/learning' ? (
           <Suspense fallback={(
             <div className="learning-loading" role="status">
@@ -209,6 +217,10 @@ function App() {
         ) : activePath === '/mistake-book' ? (
           <Suspense fallback={<div className="mb-loading" role="status">Loading your Mistake Book...</div>}>
             <MistakeBookPage key={user?.id || 'anonymous'} user={user} />
+          </Suspense>
+        ) : activePath === '/progress' ? (
+          <Suspense fallback={<div className="progress-loading-overlay" role="status">Loading your learning progress...</div>}>
+            <ProgressPage key={user?.id || 'anonymous'} user={user} onNavigate={navigatePublic} />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">
