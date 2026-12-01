@@ -12,10 +12,12 @@ import './index.css'
 import './styles/dashboard.css'
 import './styles/documents.css'
 import './styles/learning.css'
+import './styles/ai-studio.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
 const LearningPage = lazy(() => import('./components/LearningPage'))
+const AIStudioPage = lazy(() => import('./components/AIStudioPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -172,6 +174,10 @@ function App() {
             </div>
           )}>
             <LearningPage />
+          </Suspense>
+        ) : activePath === '/ai-studio' ? (
+          <Suspense fallback={<div className="ai-studio-loading" role="status">Loading AI Studio...</div>}>
+            <AIStudioPage />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">
