@@ -1,17 +1,17 @@
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #101c35;
-  background: #f5f1e8;
+  background: #f4f8ff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --bg: #f5f1e8;
-  --sidebar: #faf7ef;
-  --card: #fffdf8;
+  --bg: #f4f8ff;
+  --sidebar: #f8fbff;
+  --card: #ffffff;
   --text: #101c35;
   --muted: #64748b;
-  --border: #e7dfd1;
-  --surface: #f1ebdf;
+  --border: #dce8f7;
+  --surface: #eaf3ff;
   --primary: #1769d2;
   --cyan: #22c8e8;
   --shadow: 0 8px 24px rgba(43, 91, 151, 0.09);
@@ -179,6 +179,8 @@ button { cursor: pointer; }
   .sidebar-footer { flex-direction: column; }.sidebar-theme { justify-content: center; width: 100%; padding: 0; }.sidebar-theme span, .profile-row > span:last-child { display: none; }.profile-row { justify-content: center; width: 100%; }
   .main-area { grid-column: 2; }.topbar { padding-right: 20px; }.search-box { max-width: 58%; }
   .dashboard { padding-inline: 20px; }.mascot { right: 125px; }
+  .pro-upgrade-card { display: grid; min-height: 44px; place-items: center; padding: 6px 0; }
+  .pro-upgrade-title span, .pro-upgrade-card p, .pro-upgrade-card button { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -187,6 +189,10 @@ button { cursor: pointer; }
   .sidebar.open { transform: translateX(0); }.brand { justify-content: flex-start; }.brand > span { display: inline; }.mobile-close { display: grid; margin-left: auto; width: 30px; height: 30px; place-items: center; border: 0; background: transparent; color: var(--text); }
   .nav-item { justify-content: flex-start; padding: 0 14px; }.nav-item span { display: inline; }.nav-backdrop { display: block; position: fixed; z-index: 29; inset: 0; border: 0; background: rgba(16,28,53,.28); }
   .sidebar-footer { flex-direction: row; }.sidebar-theme { justify-content: flex-start; width: auto; padding: 0 9px; }.sidebar-theme span, .profile-row > span:last-child { display: flex; }.profile-row { justify-content: flex-start; width: auto; }
+  .pro-upgrade-card { display: block; min-height: auto; padding: 12px 11px; }
+  .pro-upgrade-title span, .pro-upgrade-card p, .pro-upgrade-card button { display: initial; }
+  .pro-upgrade-card p { display: block; }
+  .pro-upgrade-card button { display: block; }
   .main-area { width: 100%; }.topbar { height: 66px; align-items: center; padding: 10px 14px; }.menu-button { display: grid; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 9px; place-items: center; background: var(--card); color: var(--text); }
   .search-box { max-width: none; flex: 1; height: 40px; }.header-actions { margin-left: 0; }.icon-button:first-child { display: none; }.header-avatar { display: none; }
   .dashboard { height: auto; max-height: none; min-height: 0; padding: 0 14px 18px; grid-template-rows: 150px auto auto; }

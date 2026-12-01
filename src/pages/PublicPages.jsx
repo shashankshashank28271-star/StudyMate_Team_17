@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowDown, ArrowRight, BookOpen, Check, ChevronRight, Eye, EyeOff,
   FileText, Layers, LoaderCircle, LockKeyhole, Mail, Menu, Sparkles,
-  Target, TrendingUp, Upload, UserRound, X
+  Moon, Sun, Target, TrendingUp, Upload, UserRound, X
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../auth/supabase'
 import { useAuth } from '../auth/useAuth'
@@ -38,7 +38,7 @@ function RouteLink({ href, onNavigate, className = '', children, ...props }) {
   )
 }
 
-export function LandingPage({ onNavigate }) {
+export function LandingPage({ onNavigate, theme, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   const closeMenu = () => setMenuOpen(false)
@@ -64,6 +64,7 @@ export function LandingPage({ onNavigate }) {
           <a href="#how-it-works" onClick={scrollLink('how-it-works')}>How It Works</a>
           <a href="#about" onClick={scrollLink('about')}>About</a>
           <div className="landing-auth-links">
+            <button className="public-theme-toggle" onClick={onToggleTheme} aria-label="Toggle theme">{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
             <RouteLink href="/login" onNavigate={onNavigate} className="button button-quiet" onClick={event => { event.preventDefault(); closeMenu(); onNavigate('/login') }}>Sign In</RouteLink>
             <RouteLink href="/signup" onNavigate={onNavigate} className="button button-primary" onClick={event => { event.preventDefault(); closeMenu(); onNavigate('/signup') }}>Get Started <ArrowRight size={16} /></RouteLink>
           </div>
@@ -180,15 +181,54 @@ function getFriendlyAuthError(error) {
   const message = (error?.message ?? '').toLowerCase()
   if (message.includes('invalid login credentials') || message.includes('invalid credentials')) return 'That email and password combination was not recognized. Check your details and try again.'
   if (message.includes('email not confirmed')) return 'Please verify your email address using the confirmation link we sent before signing in.'
+  if (message.includes('too many requests') || message.includes('rate limit')) return 'There have been too many attempts. Please wait a moment and try again.'
   if (message.includes('already registered') || message.includes('already been registered') || message.includes('user already exists')) return 'An account with this email already exists. Try signing in instead.'
   if (message.includes('password should be') || message.includes('password is too weak') || message.includes('weak password')) return 'Choose a stronger password with at least 8 characters.'
   if (message.includes('fetch') || message.includes('network') || message.includes('failed to send')) return 'We could not reach the authentication service. Check your connection and try again.'
   return error?.message || 'Something went wrong. Please try again.'
 }
 
-function AuthLayout({ title, description, children, onNavigate }) {
+function getPasswordRecoveryError(error) {
+  const message = (error?.message ?? '').toLowerCase()
+  if (message.includes('too many requests') || message.includes('rate limit') || message.includes('security purposes')) {
+    return 'Too many reset requests were made recently. Please wait a moment before trying again.'
+  }
+  if (message.includes('fetch') || message.includes('network') || message.includes('failed to send')) {
+    return 'We could not reach the authentication service. Check your connection and try again.'
+  }
+  return 'We couldn’t process your reset request right now. Please try again shortly.'
+}
+
+function getPasswordUpdateError(error) {
+  const message = (error?.message ?? '').toLowerCase()
+  if (message.includes('too many requests') || message.includes('rate limit')) {
+    return { message: 'There have been too many attempts. Please wait a moment and try again.', needsFreshLink: false }
+  }
+  if (message.includes('password should be') || message.includes('password is too weak') || message.includes('weak password')) {
+    return { message: 'Choose a stronger password that meets the password requirements.', needsFreshLink: false }
+  }
+  if (message.includes('fetch') || message.includes('network') || message.includes('failed to send')) {
+    return { message: 'We could not reach the authentication service. Check your connection and try again.', needsFreshLink: false }
+  }
+  if (message.includes('expired') || message.includes('invalid jwt') || message.includes('invalid token') || message.includes('session missing') || message.includes('refresh token')) {
+    return { message: 'This reset link has expired or is no longer valid. Request a fresh reset link to continue.', needsFreshLink: true }
+  }
+  return { message: 'We could not update your password. Please try again or request a fresh reset link.', needsFreshLink: false }
+}
+
+function AuthLayout({
+  title,
+  description,
+  children,
+  onNavigate,
+  theme,
+  onToggleTheme,
+  variant = '',
+  sideTitle = <>Small steps.<br />Brighter futures.</>,
+  sideDescription = 'Build confidence in what you’re learning and find a rhythm that feels right for you.',
+}) {
   return (
-    <main className="auth-page">
+    <main className={`auth-page ${variant ? `auth-${variant}` : ''}`}>
       <div className="auth-side">
         <a className="public-brand" href="/" onClick={event => { event.preventDefault(); onNavigate('/') }}>
           <span className="public-brand-mark"><BookOpen size={20} /></span>
@@ -196,13 +236,14 @@ function AuthLayout({ title, description, children, onNavigate }) {
         </a>
         <div className="auth-side-copy">
           <span className="eyebrow"><Sparkles size={14} /> YOUR LEARNING, IN GOOD COMPANY</span>
-          <h2>Small steps.<br />Brighter futures.</h2>
-          <p>Build confidence in what you’re learning and find a rhythm that feels right for you.</p>
+          <h2>{sideTitle}</h2>
+          <p>{sideDescription}</p>
         </div>
         <div className="auth-mascot"><span /><img src="/studymate-mascot.png" alt="" /></div>
         <div className="auth-side-footer">StudyMate — your personal learning companion</div>
       </div>
       <div className="auth-main">
+        <button className="public-theme-toggle auth-theme-toggle" onClick={onToggleTheme} aria-label="Toggle theme">{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button>
         <div className="auth-card">
           <a className="auth-back-link" href="/" onClick={event => { event.preventDefault(); onNavigate('/') }}>← Back to home</a>
           <header className="auth-heading"><h1>{title}</h1><p>{description}</p></header>
@@ -213,16 +254,18 @@ function AuthLayout({ title, description, children, onNavigate }) {
   )
 }
 
-function Field({ label, type, value, onChange, placeholder, autoComplete, rightAction, ...props }) {
+function Field({ label, type, value, onChange, placeholder, autoComplete, rightAction, error, onBlur, ...props }) {
   const inputId = props.id ?? `auth-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  const errorId = `${inputId}-error`
   return (
     <div className="auth-field">
       <label htmlFor={inputId}>{label}</label>
-      <span className="auth-input-wrap">
+      <span className={`auth-input-wrap ${error ? 'invalid' : ''}`}>
         {type === 'email' ? <Mail size={17} /> : type === 'text' ? <UserRound size={17} /> : <LockKeyhole size={17} />}
-        <input id={inputId} type={type} value={value} onChange={onChange} placeholder={placeholder} autoComplete={autoComplete} {...props} />
+        <input id={inputId} type={type} value={value} onChange={onChange} onBlur={onBlur} placeholder={placeholder} autoComplete={autoComplete} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} {...props} />
         {rightAction}
       </span>
+      {error && <span className="field-error" id={errorId}>{error}</span>}
     </div>
   )
 }
@@ -236,20 +279,41 @@ function AuthNotice({ children, success = false }) {
   return <div className={`auth-notice ${success ? 'success' : 'error'}`} role={success ? 'status' : 'alert'}>{children}</div>
 }
 
-export function LoginPage({ onNavigate }) {
-  const { authError, clearAuthError } = useAuth()
+export function LoginPage({ onNavigate, theme, onToggleTheme }) {
+  const { authError, clearAuthError, adoptSession } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const googleAuthConfigured = import.meta.env.VITE_SUPABASE_GOOGLE_ENABLED === 'true'
+
+  const validateField = (field, value) => {
+    if (field === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter a valid email address.'
+    if (field === 'password' && !value) return 'Enter your password.'
+    return ''
+  }
+
+  const updateLoginField = (field, value) => {
+    if (field === 'email') setEmail(value)
+    if (field === 'password') setPassword(value)
+    setError('')
+    setFieldErrors(current => ({ ...current, [field]: validateField(field, value) }))
+  }
 
   const submit = async event => {
     event.preventDefault()
+    if (busy) return
     setError('')
     clearAuthError()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !password) {
-      setError('Enter a valid email address and password to continue.')
+    const errors = {
+      email: validateField('email', email),
+      password: validateField('password', password),
+    }
+    setFieldErrors(errors)
+    if (Object.values(errors).some(Boolean)) {
+      setError('Please review the highlighted fields.')
       return
     }
     if (!isSupabaseConfigured || !supabase) {
@@ -258,11 +322,16 @@ export function LoginPage({ onNavigate }) {
     }
     setBusy(true)
     try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
       if (signInError) {
         setError(getFriendlyAuthError(signInError))
         return
       }
+      if (!data.session) {
+        setError('Sign-in did not return an active session. Please try again.')
+        return
+      }
+      adoptSession(data.session)
       const returnTo = window.history.state?.returnTo
       onNavigate(returnTo?.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/home')
     } catch (signInError) {
@@ -272,22 +341,91 @@ export function LoginPage({ onNavigate }) {
     }
   }
 
+  const signInWithGoogle = async () => {
+    if (!googleAuthConfigured || !supabase || busy) return
+    setError('')
+    clearAuthError()
+    setBusy(true)
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/home` },
+      })
+      if (oauthError) setError(getFriendlyAuthError(oauthError))
+    } catch (oauthError) {
+      setError(getFriendlyAuthError(oauthError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <AuthLayout title="Welcome back" description="Sign in to continue your learning journey." onNavigate={onNavigate}>
-      <form className="auth-form" onSubmit={submit} noValidate>
+    <AuthLayout
+      title="Welcome back"
+      description="Sign in to continue your learning journey."
+      onNavigate={onNavigate}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      variant="login"
+      sideTitle={<>Good to see<br />you again.</>}
+      sideDescription="Pick up where you left off. Your learning plans, notes and progress are ready when you are."
+    >
+      <form className="auth-form login-form" onSubmit={submit} noValidate>
         {(error || authError) && <AuthNotice>{error || authError}</AuthNotice>}
-        <Field label="Email address" type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
-        <Field label="Password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password" rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />} />
-        <div className="auth-form-meta"><span>Use the password for your StudyMate account.</span><a href="/forgot-password" onClick={event => { event.preventDefault(); onNavigate('/forgot-password') }}>Forgot password?</a></div>
-        <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> Signing in...</> : <>Sign In <ArrowRight size={17} /></>}</button>
-        <p className="auth-switch">New to StudyMate? <a href="/signup" onClick={event => { event.preventDefault(); onNavigate('/signup') }}>Create an account</a></p>
+        <Field
+          label="Email address"
+          type="email"
+          value={email}
+          onChange={event => updateLoginField('email', event.target.value)}
+          onBlur={() => setFieldErrors(current => ({ ...current, email: validateField('email', email) }))}
+          error={fieldErrors.email}
+          placeholder="you@example.com"
+          autoComplete="email"
+        />
+        <Field
+          label="Password"
+          type={showPassword ? 'text' : 'password'}
+          value={password}
+          onChange={event => updateLoginField('password', event.target.value)}
+          onBlur={() => setFieldErrors(current => ({ ...current, password: validateField('password', password) }))}
+          error={fieldErrors.password}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />}
+        />
+        <div className="auth-form-meta login-meta">
+          <span>Your session stays securely saved on this device.</span>
+          <a href="/forgot-password" onClick={event => { event.preventDefault(); onNavigate('/forgot-password') }}>Forgot Password?</a>
+        </div>
+        <button className="button button-primary auth-submit" type="submit" disabled={busy}>
+          {busy ? <><LoaderCircle className="spin" size={18} /> Signing in...</> : <>Sign In <ArrowRight size={17} /></>}
+        </button>
+        {googleAuthConfigured && (
+          <>
+            <div className="auth-divider"><span>OR</span></div>
+            <button className="button button-outline auth-submit google-signin" type="button" onClick={signInWithGoogle} disabled={busy}>
+              <GoogleMark /> Continue with Google
+            </button>
+          </>
+        )}
+        {!googleAuthConfigured && <div className="auth-divider"><span>OR</span></div>}
+        <p className="auth-switch">Don’t have an account? <a href="/signup" onClick={event => { event.preventDefault(); onNavigate('/signup') }}>Create Account</a></p>
       </form>
     </AuthLayout>
   )
 }
 
-export function SignupPage({ onNavigate }) {
-  const { authError, clearAuthError } = useAuth()
+function GoogleMark() {
+  return <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" transform="translate(0 6)" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94a11.05 11.05 0 0 1-4.8 7.24l7.74 6c4.52-4.18 7.1-10.34 7.1-17.71Z" />
+    <path fill="#FBBC05" d="M10.53 28.59a14.39 14.39 0 0 1 0-9.18l-7.98-6.19a23.95 23.95 0 0 0 0 21.56l7.98-6.19Z" transform="translate(0 1)" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.74-6c-2.15 1.45-4.91 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" transform="translate(0 -5)" />
+  </svg>
+}
+
+export function SignupPage({ onNavigate, theme, onToggleTheme }) {
+  const { authError, clearAuthError, adoptSession } = useAuth()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -296,34 +434,58 @@ export function SignupPage({ onNavigate }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [registeredEmail, setRegisteredEmail] = useState('')
   const [busy, setBusy] = useState(false)
+  const [resendBusy, setResendBusy] = useState(false)
+  const [resendError, setResendError] = useState('')
+  const [resendMessage, setResendMessage] = useState('')
 
-  const strength = password.length === 0 ? 0 : password.length < 8 ? 1 : /[A-Za-z]/.test(password) && /\d/.test(password) ? 3 : 2
+  const hasLettersAndNumbers = /[A-Za-z]/.test(password) && /\d/.test(password)
+  const strength = password.length === 0 ? 0 : password.length < 8 || !hasLettersAndNumbers ? 1 : /[^A-Za-z0-9]/.test(password) || (/[a-z]/.test(password) && /[A-Z]/.test(password)) ? 3 : 2
   const strengthLabels = ['', 'Weak', 'Fair', 'Strong']
+
+  const validateField = (field, value, currentPassword = password) => {
+    if (field === 'name' && !value.trim()) return 'Enter your full name.'
+    if (field === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter a valid email address.'
+    if (field === 'password' && value.length < 8) return 'Use at least 8 characters.'
+    if (field === 'password' && !(/[A-Za-z]/.test(value) && /\d/.test(value))) return 'Include both letters and numbers.'
+    if (field === 'confirmPassword' && value !== currentPassword) return 'Your passwords do not match.'
+    if (field === 'terms' && !value) return 'You must agree before creating an account.'
+    return ''
+  }
+
+  const updateField = (field, value) => {
+    if (field === 'name') setName(value)
+    if (field === 'email') setEmail(value)
+    if (field === 'password') setPassword(value)
+    if (field === 'confirmPassword') setConfirmPassword(value)
+    if (field === 'terms') setAcceptedTerms(value)
+    setError('')
+    setFieldErrors(current => {
+      const next = { ...current, [field]: validateField(field, value) }
+      if (field === 'password' && confirmPassword) {
+        next.confirmPassword = validateField('confirmPassword', confirmPassword, value)
+      }
+      return next
+    })
+  }
 
   const submit = async event => {
     event.preventDefault()
+    if (busy) return
     setError('')
     clearAuthError()
-    if (!name.trim() || !email.trim() || !password || !confirmPassword) {
-      setError('Complete each field to create your account.')
-      return
+    const errors = {
+      name: validateField('name', name),
+      email: validateField('email', email),
+      password: validateField('password', password),
+      confirmPassword: validateField('confirmPassword', confirmPassword),
+      terms: validateField('terms', acceptedTerms),
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Enter a valid email address.')
-      return
-    }
-    if (password.length < 8 || strength === 1) {
-      setError('Choose a stronger password with at least 8 characters.')
-      return
-    }
-    if (password !== confirmPassword) {
-      setError('Your passwords do not match.')
-      return
-    }
-    if (!acceptedTerms) {
-      setError('Please agree to the Terms of Service and Privacy Policy to continue.')
+    setFieldErrors(errors)
+    if (Object.values(errors).some(Boolean)) {
+      setError('Please review the highlighted fields.')
       return
     }
     if (!isSupabaseConfigured || !supabase) {
@@ -349,6 +511,7 @@ export function SignupPage({ onNavigate }) {
         return
       }
       if (data.session) {
+        adoptSession(data.session)
         onNavigate('/home')
       } else {
         setRegisteredEmail(email.trim())
@@ -360,14 +523,52 @@ export function SignupPage({ onNavigate }) {
     }
   }
 
+  const resendVerification = async () => {
+    if (resendBusy || !registeredEmail) return
+    setResendError('')
+    setResendMessage('')
+    if (!isSupabaseConfigured || !supabase) {
+      setResendError(authError || 'Authentication is not configured. Add the Supabase project URL and anon key to your environment.')
+      return
+    }
+    setResendBusy(true)
+    try {
+      const { error: resendErrorResponse } = await supabase.auth.resend({
+        type: 'signup',
+        email: registeredEmail,
+        options: { emailRedirectTo: `${window.location.origin}/home` },
+      })
+      if (resendErrorResponse) throw resendErrorResponse
+      setResendMessage('Another confirmation email has been sent. Check your inbox.')
+    } catch (resendFailure) {
+      setResendError(getFriendlyAuthError(resendFailure))
+    } finally {
+      setResendBusy(false)
+    }
+  }
+
   if (registeredEmail) {
     return (
-      <AuthLayout title="Check your inbox" description="One quick step before your first StudyMate session." onNavigate={onNavigate}>
+      <AuthLayout
+        title="Check your inbox"
+        description="One quick step before your first StudyMate session."
+        onNavigate={onNavigate}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        variant="signup"
+        sideTitle="Your smarter way to learn starts here."
+        sideDescription="StudyMate keeps your notes, AI help, practice and progress in one thoughtful space—so every study session moves you forward."
+      >
         <div className="confirmation-panel">
           <span className="confirmation-icon"><Mail size={25} /></span>
           <h2>Confirm your email</h2>
           <p>We sent a confirmation link to <strong>{registeredEmail}</strong>. Open it to verify your email and finish creating your account.</p>
           <AuthNotice success>We’ll take you to your dashboard after your email is confirmed.</AuthNotice>
+          {resendError && <AuthNotice>{resendError}</AuthNotice>}
+          {resendMessage && <AuthNotice success>{resendMessage}</AuthNotice>}
+          <button className="button button-outline auth-submit resend-button" onClick={resendVerification} disabled={resendBusy}>
+            {resendBusy ? <><LoaderCircle className="spin" size={17} /> Resending...</> : 'Resend confirmation email'}
+          </button>
           <button className="button button-primary auth-submit" onClick={() => onNavigate('/login')}>Go to Sign In <ArrowRight size={17} /></button>
         </div>
       </AuthLayout>
@@ -375,46 +576,65 @@ export function SignupPage({ onNavigate }) {
   }
 
   return (
-    <AuthLayout title="Create your account" description="Start building a learning routine that works for you." onNavigate={onNavigate}>
+    <AuthLayout
+      title="Create your account"
+      description="Join StudyMate and make every study session count."
+      onNavigate={onNavigate}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      variant="signup"
+      sideTitle="Your smarter way to learn starts here."
+      sideDescription="StudyMate keeps your notes, AI help, practice and progress in one thoughtful space—so every study session moves you forward."
+    >
       <form className="auth-form" onSubmit={submit} noValidate>
         {(error || authError) && <AuthNotice>{error || authError}</AuthNotice>}
-        <Field label="Full name" type="text" value={name} onChange={event => setName(event.target.value)} placeholder="Your name" autoComplete="name" />
-        <Field label="Email address" type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
-        <Field label="Password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="Create a strong password" autoComplete="new-password" rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />} />
+        <Field label="Full name" type="text" value={name} onChange={event => updateField('name', event.target.value)} error={fieldErrors.name} placeholder="Your name" autoComplete="name" />
+        <Field label="Email address" type="email" value={email} onChange={event => updateField('email', event.target.value)} error={fieldErrors.email} placeholder="you@example.com" autoComplete="email" />
+        <Field label="Password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => updateField('password', event.target.value)} error={fieldErrors.password} placeholder="Create a strong password" autoComplete="new-password" rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />} />
         <div className="password-strength" aria-live="polite">
           <div className="strength-bars">{[1, 2, 3].map(bar => <span className={strength >= bar ? `strength-${strength}` : ''} key={bar} />)}</div>
           <span>{strengthLabels[strength] || 'Use at least 8 characters'}</span>
         </div>
-        <Field label="Confirm password" type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Enter your password again" autoComplete="new-password" rightAction={<PasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword(value => !value)} label="confirmation password" />} />
+        <Field label="Confirm password" type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={event => updateField('confirmPassword', event.target.value)} error={fieldErrors.confirmPassword} placeholder="Enter your password again" autoComplete="new-password" rightAction={<PasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword(value => !value)} label="confirmation password" />} />
         <label className="terms-check">
-          <input type="checkbox" checked={acceptedTerms} onChange={event => setAcceptedTerms(event.target.checked)} />
+          <input type="checkbox" checked={acceptedTerms} onChange={event => updateField('terms', event.target.checked)} aria-invalid={Boolean(fieldErrors.terms)} />
           <span>I agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
         </label>
+        {fieldErrors.terms && <span className="field-error terms-error">{fieldErrors.terms}</span>}
         <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> Creating account...</> : <>Create Account <ArrowRight size={17} /></>}</button>
-        <p className="auth-switch">Already have an account? <a href="/login" onClick={event => { event.preventDefault(); onNavigate('/login') }}>Sign in</a></p>
+        <p className="auth-switch">Already have an account? <a href="/login" onClick={event => { event.preventDefault(); onNavigate('/login') }}>Sign In</a>.</p>
       </form>
     </AuthLayout>
   )
 }
 
-export function ForgotPasswordPage({ onNavigate }) {
+export function ForgotPasswordPage({ onNavigate, theme, onToggleTheme }) {
   const { authError, clearAuthError } = useAuth()
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
+  const [fieldError, setFieldError] = useState('')
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
 
-  const submit = async event => {
-    event.preventDefault()
+  useEffect(() => {
+    if (cooldown <= 0) return undefined
+    const timer = window.setTimeout(() => setCooldown(current => Math.max(0, current - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldown])
+
+  const requestResetLink = async () => {
+    if (busy || cooldown > 0) return
     setError('')
     clearAuthError()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Enter a valid email address.')
-      return
+      setFieldError('Enter a valid email address.')
+      return false
     }
+    setFieldError('')
     if (!isSupabaseConfigured || !supabase) {
       setError(authError || 'Authentication is not configured. Add the Supabase project URL and anon key to your environment.')
-      return
+      return false
     }
     setBusy(true)
     try {
@@ -422,31 +642,74 @@ export function ForgotPasswordPage({ onNavigate }) {
         redirectTo: `${window.location.origin}/reset-password`,
       })
       if (resetError) {
-        setError(getFriendlyAuthError(resetError))
-        return
+        setError(getPasswordRecoveryError(resetError))
+        return false
       }
       setSent(true)
+      setCooldown(60)
+      return true
     } catch (resetError) {
-      setError(getFriendlyAuthError(resetError))
+      setError(getPasswordRecoveryError(resetError))
+      return false
     } finally {
       setBusy(false)
     }
   }
 
+  const submit = async event => {
+    event.preventDefault()
+    if (busy) return
+    await requestResetLink()
+  }
+
+  const resend = async () => {
+    if (busy || cooldown > 0) return
+    await requestResetLink()
+  }
+
   return (
-    <AuthLayout title={sent ? 'Check your inbox' : 'Reset your password'} description={sent ? 'If an account exists for this address, a reset link is on its way.' : 'Enter the email address linked to your StudyMate account.'} onNavigate={onNavigate}>
+    <AuthLayout
+      title={sent ? 'Check your email' : 'Forgot your password?'}
+      description={sent ? 'We’ve received your password reset request.' : 'Enter the email address associated with your account and we’ll send password reset instructions.'}
+      onNavigate={onNavigate}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      variant="forgot"
+      sideTitle={<>A fresh start<br />is one step away.</>}
+      sideDescription="Get back to your learning journey with a secure password reset link sent to your inbox."
+    >
       {sent ? (
         <div className="confirmation-panel">
           <span className="confirmation-icon"><Mail size={25} /></span>
-          <h2>Password reset link sent</h2>
-          <p>Check <strong>{email}</strong> for a secure link to choose a new password. You can close this page after receiving it.</p>
+          <h2>Check your email</h2>
+          <p>We&apos;ve received your password reset request. If an account exists for this email address, you&apos;ll receive instructions to reset your password.</p>
+          <div className="reset-email"><Mail size={16} /><strong>{email.trim()}</strong></div>
+          {error && <AuthNotice>{error}</AuthNotice>}
+          <button className="button button-outline auth-submit resend-button" type="button" onClick={resend} disabled={busy || cooldown > 0}>
+            {busy ? <><LoaderCircle className="spin" size={17} /> Sending...</> : cooldown > 0 ? `Resend reset link in ${cooldown}s` : 'Resend reset link'}
+          </button>
           <button className="button button-primary auth-submit" onClick={() => onNavigate('/login')}>Back to Sign In <ArrowRight size={17} /></button>
         </div>
       ) : (
-        <form className="auth-form" onSubmit={submit} noValidate>
+        <form className="auth-form forgot-form" onSubmit={submit} noValidate>
           {(error || authError) && <AuthNotice>{error || authError}</AuthNotice>}
-          <Field label="Email address" type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" />
-          <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> Sending link...</> : <>Send reset link <ArrowRight size={17} /></>}</button>
+          <Field
+            label="Email address"
+            type="email"
+            value={email}
+            onChange={event => {
+              setEmail(event.target.value)
+              setFieldError('')
+              setError('')
+            }}
+            onBlur={() => {
+              if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) setFieldError('Enter a valid email address.')
+            }}
+            error={fieldError}
+            placeholder="you@example.com"
+            autoComplete="email"
+          />
+          <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> Sending reset link...</> : <>Send Reset Link <ArrowRight size={17} /></>}</button>
           <p className="auth-switch"><a href="/login" onClick={event => { event.preventDefault(); onNavigate('/login') }}>← Back to Sign In</a></p>
         </form>
       )}
@@ -454,27 +717,68 @@ export function ForgotPasswordPage({ onNavigate }) {
   )
 }
 
-export function ResetPasswordPage({ onNavigate }) {
-  const { session, loading } = useAuth()
+export function ResetPasswordPage({ onNavigate, theme, onToggleTheme }) {
+  const { session, recoverySession, loading, clearRecoverySession } = useAuth()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
+  const [needsFreshLink, setNeedsFreshLink] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
   const [updated, setUpdated] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  const passwordIsStrong = value => value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value)
+  const passwordStrength = password.length === 0 ? 0 : password.length < 8 || !(/[A-Za-z]/.test(password) && /\d/.test(password)) ? 1 : /[^A-Za-z0-9]/.test(password) || (/[a-z]/.test(password) && /[A-Z]/.test(password)) ? 3 : 2
+  const strengthLabels = ['', 'Weak', 'Fair', 'Strong']
+
+  const updatePassword = value => {
+    setPassword(value)
+    setError('')
+    setNeedsFreshLink(false)
+    setFieldErrors(current => ({
+      ...current,
+      password: value && value.length < 8
+        ? 'Use at least 8 characters.'
+        : value && !(/[A-Za-z]/.test(value) && /\d/.test(value))
+          ? 'Include both letters and numbers.'
+          : '',
+      confirmPassword: confirmPassword && value !== confirmPassword ? 'Your passwords do not match.' : '',
+    }))
+  }
+
+  const updateConfirmation = value => {
+    setConfirmPassword(value)
+    setError('')
+    setNeedsFreshLink(false)
+    setFieldErrors(current => ({
+      ...current,
+      confirmPassword: value && value !== password ? 'Your passwords do not match.' : '',
+    }))
+  }
+
   const submit = async event => {
     event.preventDefault()
+    if (busy) return
     setError('')
-    if (password.length < 8) {
-      setError('Choose a password with at least 8 characters.')
+    setNeedsFreshLink(false)
+    const errors = {
+      password: !passwordIsStrong(password)
+        ? password.length < 8 ? 'Use at least 8 characters.' : 'Include both letters and numbers.'
+        : '',
+      confirmPassword: password !== confirmPassword ? 'Your passwords do not match.' : '',
+    }
+    setFieldErrors(errors)
+    if (Object.values(errors).some(Boolean)) {
+      setError('Please review the highlighted fields.')
       return
     }
-    if (password !== confirmPassword) {
-      setError('Your passwords do not match.')
+    if (!session || !recoverySession) {
+      setError('This reset link is invalid or has expired. Request a fresh reset link to continue.')
       return
     }
-    if (!supabase) {
+    if (!isSupabaseConfigured || !supabase) {
       setError('Authentication is not configured. Add the Supabase project URL and anon key to your environment.')
       return
     }
@@ -482,43 +786,115 @@ export function ResetPasswordPage({ onNavigate }) {
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password })
       if (updateError) {
-        setError(getFriendlyAuthError(updateError))
+        const updateFailure = getPasswordUpdateError(updateError)
+        setError(updateFailure.message)
+        setNeedsFreshLink(updateFailure.needsFreshLink)
         return
       }
+      clearRecoverySession()
       setUpdated(true)
     } catch (updateError) {
-      setError(getFriendlyAuthError(updateError))
+      const updateFailure = getPasswordUpdateError(updateError)
+      setError(updateFailure.message)
+      setNeedsFreshLink(updateFailure.needsFreshLink)
     } finally {
       setBusy(false)
     }
   }
 
-  if (!loading && !session) {
+  const returnToSignIn = async () => {
+    if (busy) return
+    setError('')
+    setBusy(true)
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError) {
+        setError('Your password was updated, but this recovery session could not be closed. Please try again.')
+        return
+      }
+      clearRecoverySession()
+      onNavigate('/login')
+    } catch {
+      setError('Your password was updated, but this recovery session could not be closed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!updated && !loading && (!session || !recoverySession)) {
     return (
-      <AuthLayout title="Reset link expired" description="For your security, reset links can only be used once and may expire." onNavigate={onNavigate}>
-        <div className="confirmation-panel">
-          <AuthNotice>Open a fresh password reset link from your email to continue.</AuthNotice>
-          <button className="button button-primary auth-submit" onClick={() => onNavigate('/forgot-password')}>Request a new link <ArrowRight size={17} /></button>
-        </div>
+        <AuthLayout
+          title="Reset link unavailable"
+          description="Password reset links are single-use and expire for your security."
+          onNavigate={onNavigate}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          variant="reset"
+          sideTitle={<>Your learning<br />journey continues.</>}
+          sideDescription="Choose a new password from a valid reset link to securely get back to StudyMate."
+        >
+          <div className="confirmation-panel reset-invalid-panel">
+            <span className="confirmation-icon"><LockKeyhole size={24} /></span>
+            <h2>This reset link is invalid or has expired</h2>
+            <p>Request a fresh password reset link, then open it in this browser to choose a new password.</p>
+            <button className="button button-primary auth-submit" onClick={() => onNavigate('/forgot-password')}>Request a new reset link <ArrowRight size={17} /></button>
+            <p className="auth-switch"><a href="/login" onClick={event => { event.preventDefault(); onNavigate('/login') }}>Back to Sign In</a></p>
+          </div>
       </AuthLayout>
     )
   }
 
   return (
-    <AuthLayout title={updated ? 'Password updated' : 'Choose a new password'} description={updated ? 'Your password has been changed securely.' : 'Create a new password for your StudyMate account.'} onNavigate={onNavigate}>
+    <AuthLayout
+      title={updated ? 'Password Updated Successfully!' : 'Create a New Password'}
+      description={updated ? 'Your password has been changed securely.' : 'Your reset link is verified. Choose a new password for your StudyMate account.'}
+      onNavigate={onNavigate}
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      variant="reset"
+      sideTitle={<>Your learning<br />journey continues.</>}
+      sideDescription="A secure new password is the last step before you return to your StudyMate learning space."
+    >
       {updated ? (
-        <div className="confirmation-panel">
+        <div className="confirmation-panel reset-success-panel">
           <span className="confirmation-icon"><Check size={25} /></span>
-          <h2>You’re all set</h2>
-          <p>Your password has been updated. Sign in with your new password to continue.</p>
-          <button className="button button-primary auth-submit" onClick={() => onNavigate('/home')}>Continue to StudyMate <ArrowRight size={17} /></button>
+          <h2>Password Updated Successfully!</h2>
+          <p>Your StudyMate password has been changed. You can now sign in using your new password.</p>
+          {error && <AuthNotice>{error}</AuthNotice>}
+          <button className="button button-primary auth-submit" onClick={returnToSignIn} disabled={busy}>
+            {busy ? <><LoaderCircle className="spin" size={18} /> Closing recovery session...</> : <>Go to Sign In <ArrowRight size={17} /></>}
+          </button>
         </div>
       ) : (
-        <form className="auth-form" onSubmit={submit} noValidate>
+        <form className="auth-form reset-form" onSubmit={submit} noValidate>
           {error && <AuthNotice>{error}</AuthNotice>}
-          <Field label="New password" type={showPassword ? 'text' : 'password'} value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters" autoComplete="new-password" rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />} />
-          <Field label="Confirm new password" type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Enter your password again" autoComplete="new-password" />
+          {needsFreshLink && <p className="auth-switch"><a href="/forgot-password" onClick={event => { event.preventDefault(); onNavigate('/forgot-password') }}>Request a fresh reset link</a></p>}
+          <Field
+            label="New password"
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={event => updatePassword(event.target.value)}
+            error={fieldErrors.password}
+            placeholder="At least 8 characters"
+            autoComplete="new-password"
+            rightAction={<PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} label="password" />}
+          />
+          <div className="password-strength reset-strength" aria-live="polite">
+            <div className="strength-bars">{[1, 2, 3].map(bar => <span className={passwordStrength >= bar ? `strength-${passwordStrength}` : ''} key={bar} />)}</div>
+            <span>{strengthLabels[passwordStrength] || 'Use 8+ characters, letters and numbers'}</span>
+          </div>
+          <Field
+            label="Confirm new password"
+            type={showConfirmPassword ? 'text' : 'password'}
+            value={confirmPassword}
+            onChange={event => updateConfirmation(event.target.value)}
+            error={fieldErrors.confirmPassword}
+            placeholder="Enter your new password again"
+            autoComplete="new-password"
+            rightAction={<PasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword(value => !value)} label="confirmation password" />}
+          />
           <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> Updating password...</> : <>Update Password <ArrowRight size={17} /></>}</button>
+          <p className="auth-switch"><a href="/login" onClick={event => { event.preventDefault(); onNavigate('/login') }}>Back to Sign In</a></p>
         </form>
       )}
     </AuthLayout>

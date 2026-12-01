@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
-  Award, Bell, BookOpen, BookX, BrainCircuit, CalendarCheck,
-  CalendarDays, Check, ChevronRight, CircleHelp, ClipboardCheck,
-  FileText, FolderOpen, Headphones, House,
-  Layers, LibraryBig, Moon, Play, Plus, Search, Settings, Shuffle, Sparkles, Sun,
-  LogOut, Target, Timer, Trophy, Upload, UserRound, X, Zap,
-  ChartNoAxesColumnIncreasing
+  Award, BookOpen, BookX, BrainCircuit, CalendarCheck, ChartNoAxesColumnIncreasing,
+  CircleHelp, FolderOpen, Headphones, House, Layers, LogOut, Moon,
+  Settings, Shuffle, Sparkles, Sun, Target, Timer, UserRound, X,
 } from 'lucide-react'
 import { useAuth } from './auth/useAuth'
+import DashboardHeader from './components/DashboardHeader'
 import { ForgotPasswordPage, LandingPage, LegalPage, LoginPage, ResetPasswordPage, SignupPage } from './pages/PublicPages'
 import { navigateTo, useCurrentPath } from './routing'
 import './index.css'
+import './styles/dashboard.css'
+import './styles/documents.css'
+import './styles/learning.css'
+
+const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
+const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
+const LearningPage = lazy(() => import('./components/LearningPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -36,20 +41,6 @@ const validPaths = [...publicPaths, '/privacy', '/terms', ...navItems.map(item =
 const getPageForPath = pathname => navItems.find(item => item.path === pathname) ?? navItems[0]
 const isProtectedPath = pathname => navItems.some(item => item.path === pathname)
 
-const progressSubjects = [
-  { label: 'Maths', value: 90, color: '#1769d2' },
-  { label: 'Science', value: 75, color: '#347fe6' },
-  { label: 'English', value: 70, color: '#45a8de' },
-  { label: 'Social', value: 68, color: '#22c8e8' },
-]
-
-const initialTasks = [
-  { id: 1, label: 'Revise Algebra formulas', done: true },
-  { id: 2, label: 'Complete Science notes', done: false },
-  { id: 3, label: 'Practice 10 quiz questions', done: false },
-  { id: 4, label: 'Upload PDF – Biology', done: false },
-]
-
 function App() {
   const { user, session, loading: authLoading, signOut } = useAuth()
   const activePath = useCurrentPath()
@@ -59,9 +50,8 @@ function App() {
   })
   const [mobileNav, setMobileNav] = useState(false)
   const [logoutError, setLogoutError] = useState('')
-  const [tasks, setTasks] = useState(initialTasks)
-  const [addingTask, setAddingTask] = useState(false)
-  const [newTask, setNewTask] = useState('')
+
+  const toggleTheme = () => setTheme(current => current === 'light' ? 'dark' : 'light')
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -102,32 +92,16 @@ function App() {
     }
   }
 
-  const completedTasks = tasks.filter(task => task.done).length
-  const focusPercent = tasks.length ? Math.round(completedTasks / tasks.length * 100) : 0
-
-  const toggleTask = id => {
-    setTasks(current => current.map(task => task.id === id ? { ...task, done: !task.done } : task))
-  }
-
-  const addTask = event => {
-    event.preventDefault()
-    const label = newTask.trim()
-    if (!label) return
-    setTasks(current => [...current, { id: Date.now(), label, done: false }])
-    setNewTask('')
-    setAddingTask(false)
-  }
-
   if (authLoading || (isProtectedPath(activePath) && !session) || (signInPaths.includes(activePath) && session)) {
     return <div className="session-loading" role="status"><span className="loading-mark"><BrainCircuit size={25} /></span><span>{authLoading ? 'Restoring your StudyMate session...' : 'Taking you to your StudyMate space...'}</span></div>
   }
 
-  if (activePath === '/') return <LandingPage onNavigate={navigatePublic} />
+  if (activePath === '/') return <LandingPage onNavigate={navigatePublic} theme={theme} onToggleTheme={toggleTheme} />
   if (activePath === '/privacy' || activePath === '/terms') return <LegalPage page={activePath} onNavigate={navigatePublic} />
-  if (activePath === '/login') return <LoginPage onNavigate={navigatePublic} />
-  if (activePath === '/signup') return <SignupPage onNavigate={navigatePublic} />
-  if (activePath === '/forgot-password') return <ForgotPasswordPage onNavigate={navigatePublic} />
-  if (activePath === '/reset-password') return <ResetPasswordPage onNavigate={navigatePublic} />
+  if (activePath === '/login') return <LoginPage onNavigate={navigatePublic} theme={theme} onToggleTheme={toggleTheme} />
+  if (activePath === '/signup') return <SignupPage onNavigate={navigatePublic} theme={theme} onToggleTheme={toggleTheme} />
+  if (activePath === '/forgot-password') return <ForgotPasswordPage onNavigate={navigatePublic} theme={theme} onToggleTheme={toggleTheme} />
+  if (activePath === '/reset-password') return <ResetPasswordPage onNavigate={navigatePublic} theme={theme} onToggleTheme={toggleTheme} />
 
   return (
     <div className="app-shell">
@@ -152,37 +126,54 @@ function App() {
             </a>
           ))}
         </nav>
+        <section className="pro-upgrade-card" aria-label="StudyMate Pro">
+          <div className="pro-upgrade-title"><Sparkles size={16} /><span>StudyMate Pro</span></div>
+          <p>More ways to make your study time count.</p>
+          <button type="button" disabled title="StudyMate Pro plans are not available yet">Coming soon</button>
+        </section>
         <div className="sidebar-footer">
-          <button className="sidebar-theme" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label="Toggle theme">
+          <button className="sidebar-theme" onClick={toggleTheme} aria-label="Toggle theme">
             {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}<span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
           </button>
           <button className="profile-row" onClick={event => navigate(event, '/settings')} aria-label="Open profile">
             <span className="profile-avatar"><UserRound size={18} /></span>
-            <span><strong>{user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'}</strong><small>Student</small></span>
+            <span><strong>{user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'StudyMate student'}</strong><small>Student</small></span>
           </button>
           <button className="logout-button" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>
         </div>
       </aside>
 
       <main className="main-area">
-        <header className="topbar">
-          <button className="menu-button" onClick={() => setMobileNav(true)} aria-label="Open navigation">☰</button>
-          <label className="search-box">
-            <Search size={19} />
-            <input aria-label="Search" placeholder="Search topics, notes, quizzes or anything..." />
-          </label>
-          <div className="header-actions">
-            <button className="icon-button" aria-label="Notifications"><Bell size={20} /><span className="notification-dot" /></button>
-            <button className="icon-button theme-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label="Toggle theme">
-              {theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
-            </button>
-            <button className="header-avatar" onClick={event => navigate(event, '/settings')} aria-label="Open profile">{(user?.user_metadata?.full_name || user?.email || 'V').slice(0, 1).toUpperCase()}</button>
-          </div>
-        </header>
+        <DashboardHeader
+          user={user}
+          navItems={navItems}
+          onNavigate={navigatePublic}
+          onSignOut={logout}
+          onOpenNavigation={() => setMobileNav(true)}
+          navigationOpen={mobileNav}
+        />
 
         {logoutError && <p className="auth-global-error" role="alert">{logoutError}</p>}
 
-        {activePath !== '/home' ? (
+        {activePath === '/documents' ? (
+          <Suspense fallback={<div className="documents-loading" role="status">Loading your document library...</div>}>
+            <DocumentsPage />
+          </Suspense>
+        ) : activePath === '/learning' ? (
+          <Suspense fallback={(
+            <div className="learning-loading" role="status">
+              <span className="visually-hidden">Loading your learning space...</span>
+              <div className="learning-skeleton" aria-hidden="true">
+                <i className="learning-skeleton-heading" />
+                <div className="learning-skeleton-metrics">{Array.from({ length: 4 }, (_, index) => <i key={index} />)}</div>
+                <i className="learning-skeleton-panel" />
+                <i className="learning-skeleton-panel learning-skeleton-large" />
+              </div>
+            </div>
+          )}>
+            <LearningPage />
+          </Suspense>
+        ) : activePath !== '/home' ? (
           <section className="placeholder-page">
             <div className="page-title"><activePage.icon size={25} /><div><h1>{activePage.label}</h1><p>{activePage.description}</p></div></div>
             <div className="coming-soon-card">
@@ -193,128 +184,18 @@ function App() {
             </div>
           </section>
         ) : (
-          <div className="dashboard">
-            <section className="hero">
-              <div className="hero-copy">
-                <p>{user?.user_metadata?.full_name ? `Welcome back, ${user.user_metadata.full_name}!` : 'Welcome back!'}</p>
-                <h1>Let’s make learning smarter!</h1>
-                <span>Your AI study companion for better, faster and deeper learning.</span>
+          <Suspense fallback={(
+            <div className="dashboard-loading" role="status">
+              <span className="visually-hidden">Loading your dashboard...</span>
+              <div className="dashboard-skeleton" aria-hidden="true">
+                <div className="dashboard-skeleton-hero"><i /><i /><i /></div>
+                <div className="dashboard-skeleton-actions">{Array.from({ length: 5 }, (_, index) => <i key={index} />)}</div>
+                <div className="dashboard-skeleton-content"><i /><i /></div>
               </div>
-              <div className="hero-wave" />
-              <img className="mascot" src="/studymate-mascot.png" alt="StudyMate AI learning companion" />
-            </section>
-
-            <section className="quick-actions" aria-label="Quick actions">
-              {[
-                { label: 'AI Tutor', icon: BrainCircuit, route: '/ai-studio' },
-                { label: 'Notes', icon: FileText, route: '/documents' },
-                { label: 'Quiz', icon: CircleHelp, route: '/practice-zone' },
-                { label: 'Flashcards', icon: Layers, route: '/flashcards' },
-                { label: 'Upload PDF', icon: Upload, route: '/documents' },
-              ].map(({ label, icon: Icon, route }) => (
-                <button key={label} className={label === 'AI Tutor' ? 'quick-card featured' : 'quick-card'} onClick={event => navigate(event, route)}>
-                  <span className="quick-icon"><Icon size={27} strokeWidth={1.8} /></span>
-                  <strong>{label}</strong>
-                </button>
-              ))}
-            </section>
-
-            <div className="content-grid">
-              <div className="left-column">
-                <section className="continue-section">
-                  <div className="section-heading">
-                    <h2><LibraryBig size={21} /> Continue Learning</h2>
-                    <button onClick={event => navigate(event, '/learning')}>View All <ChevronRight size={15} /></button>
-                  </div>
-                  <div className="learning-grid">
-                    {[
-                      { title: 'Algebra', chapter: 'Continue - Chapter 3', value: 60, theme: 'algebra', symbol: 'x²' },
-                      { title: 'Chemical Reactions', chapter: 'Continue - Chapter 2', value: 75, theme: 'chemistry', symbol: '⚗' },
-                      { title: 'The Cell', chapter: 'Continue - Chapter 1', value: 68, theme: 'cell', symbol: '◉' },
-                    ].map(card => (
-                      <article className={`learning-card ${card.theme}`} key={card.title}>
-                        <div className="learning-art"><span>{card.symbol}</span></div>
-                        <div className="learning-info">
-                          <strong>{card.title}</strong>
-                          <small>{card.chapter}</small>
-                          <div className="learning-bottom">
-                            <div className="progress-track"><span style={{ width: `${card.value}%` }} /></div>
-                            <b>{card.value}%</b>
-                            <button aria-label={`Continue ${card.title}`}><Play size={13} fill="currentColor" /></button>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="stats-grid">
-                  {[
-                    { icon: LibraryBig, value: 12, label: 'Topics Learned', color: 'blue' },
-                    { icon: ClipboardCheck, value: 5, label: 'Quizzes Completed', color: 'indigo' },
-                    { icon: Zap, value: 7, label: 'Day Streak', color: 'orange' },
-                    { icon: Trophy, value: 3, label: 'Achievements', color: 'yellow' },
-                  ].map(({ icon: Icon, value, label, color }) => (
-                    <article className="stat-card" key={label}>
-                      <Icon size={25} className={color} />
-                      <div><strong>{value}</strong><span>{label}</span></div>
-                    </article>
-                  ))}
-                </section>
-              </div>
-
-              <aside className="right-column">
-                <section className="progress-card">
-                  <h2>Your Progress</h2>
-                  <div className="progress-overview">
-                    <div className="progress-ring" style={{ '--progress': '76%' }}>
-                      <div><strong>76%</strong></div>
-                    </div>
-                    <div className="weekly"><strong>This Week</strong><span><b>↗ +12%</b></span></div>
-                  </div>
-                  <div className="subject-progress">
-                    {progressSubjects.map(subject => (
-                      <div className="subject-row" key={subject.label}>
-                        <span>{subject.label}</span>
-                        <div className="subject-track"><i style={{ width: `${subject.value}%`, background: subject.color }} /></div>
-                        <b>{subject.value}%</b>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="focus-card">
-                  <div className="focus-heading">
-                    <h2><Trophy size={20} /> Today’s Focus</h2>
-                    <button aria-label="Open focus calendar"><CalendarDays size={18} /></button>
-                  </div>
-                  {tasks.length ? (
-                    <div className="task-list">
-                      {tasks.map(task => (
-                        <div className={`task-row ${task.done ? 'done' : ''}`} key={task.id}>
-                          <button className="task-check" onClick={() => toggleTask(task.id)} aria-label={`Mark ${task.label} ${task.done ? 'incomplete' : 'complete'}`}>
-                            {task.done && <Check size={13} />}
-                          </button>
-                          <span>{task.label}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="empty-state"><p>No focus tasks for today.</p></div>
-                  )}
-                  {addingTask ? (
-                    <form className="add-task" onSubmit={addTask}>
-                      <input autoFocus value={newTask} onChange={event => setNewTask(event.target.value)} placeholder="Add a focus task" />
-                      <button type="submit" aria-label="Save task"><Check size={15} /></button>
-                    </form>
-                  ) : (
-                    <button className="add-task-button" onClick={() => setAddingTask(true)}><Plus size={15} /> Add task</button>
-                  )}
-                  {tasks.length > 0 && <div className="focus-progress"><span style={{ width: `${focusPercent}%` }} /></div>}
-                </section>
-              </aside>
             </div>
-          </div>
+          )}>
+            <HomeDashboard key={user?.id} user={user} onNavigate={navigatePublic} />
+          </Suspense>
         )}
       </main>
     </div>
