@@ -43,7 +43,7 @@ function sanitizeStorageName(name) {
     .slice(0, 120) || 'document'
 }
 
-export async function uploadStudyDocument({ userId, file, subject = 'Other', category = 'Other' }) {
+export async function uploadStudyDocument({ userId, file, subject = 'Other', category = 'Other', onUploadProgress }) {
   if (!supabase) throw new Error('Supabase is not configured.')
   if (!userId) throw new Error('You must be signed in to upload documents.')
 
@@ -52,11 +52,60 @@ export async function uploadStudyDocument({ userId, file, subject = 'Other', cat
 
   const mimeType = getStudyDocumentMimeType(file)
   const storagePath = `${userId}/${globalThis.crypto.randomUUID()}/${sanitizeStorageName(file.name)}`
-  const { error: storageError } = await supabase.storage
-    .from(STUDY_DOCUMENTS_BUCKET)
-    .upload(storagePath, file, { cacheControl: '3600', contentType: mimeType, upsert: false })
+  if (onUploadProgress) {
+    const { data, error: sessionError } = await supabase.auth.getSession()
+    if (sessionError) throw new Error(`Could not verify your upload session: ${sessionError.message}`)
+    if (!data.session?.access_token) throw new Error('Your sign-in session has expired. Sign in again to upload this file.')
 
-  if (storageError) throw new Error(`Upload failed: ${storageError.message}`)
+    const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+    const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+    if (!projectUrl || !anonKey) throw new Error('Supabase upload configuration is unavailable.')
+
+    const encodedPath = storagePath.split('/').map(encodeURIComponent).join('/')
+    const endpoint = new URL(`/storage/v1/object/${encodeURIComponent(STUDY_DOCUMENTS_BUCKET)}/${encodedPath}`, projectUrl)
+    await new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      request.open('POST', endpoint.toString())
+      request.setRequestHeader('apikey', anonKey)
+      request.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`)
+      request.setRequestHeader('Content-Type', mimeType)
+      request.setRequestHeader('Cache-Control', 'max-age=3600')
+      request.setRequestHeader('x-upsert', 'false')
+      request.upload.addEventListener('progress', event => {
+        if (event.lengthComputable) {
+          onUploadProgress({
+            loaded: event.loaded,
+            total: event.total,
+            percent: Math.round((event.loaded / event.total) * 100),
+          })
+        }
+      })
+      request.addEventListener('load', () => {
+        if (request.status >= 200 && request.status < 300) {
+          onUploadProgress({ loaded: file.size, total: file.size, percent: 100 })
+          resolve()
+          return
+        }
+        let message = request.statusText || 'Storage rejected the upload.'
+        try {
+          const response = JSON.parse(request.responseText)
+          message = response.message || response.error || message
+        } catch {
+          if (request.responseText) message = request.responseText.slice(0, 300)
+        }
+        reject(new Error(`Upload failed: ${message}`))
+      })
+      request.addEventListener('error', () => reject(new Error('Upload failed because the network connection was interrupted.')))
+      request.addEventListener('abort', () => reject(new Error('Upload was cancelled.')))
+      request.send(file)
+    })
+  } else {
+    const { error: storageError } = await supabase.storage
+      .from(STUDY_DOCUMENTS_BUCKET)
+      .upload(storagePath, file, { cacheControl: '3600', contentType: mimeType, upsert: false })
+
+    if (storageError) throw new Error(`Upload failed: ${storageError.message}`)
+  }
 
   const { data: document, error: metadataError } = await supabase
     .from('documents')

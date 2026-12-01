@@ -14,12 +14,20 @@ import './styles/documents.css'
 import './styles/learning.css'
 import './styles/ai-studio.css'
 import './styles/spin-study.css'
+import './styles/question-of-day.css'
+import './styles/practice-zone.css'
+import './styles/focus-room.css'
+import './styles/study-planner.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
 const LearningPage = lazy(() => import('./components/LearningPage'))
 const AIStudioPage = lazy(() => import('./components/AIStudioPage'))
 const SpinStudyPage = lazy(() => import('./components/SpinStudyPage'))
+const QuestionOfDayPage = lazy(() => import('./components/QuestionOfDayPage'))
+const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
+const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
+const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -130,11 +138,6 @@ function App() {
             </a>
           ))}
         </nav>
-        <section className="pro-upgrade-card" aria-label="StudyMate Pro">
-          <div className="pro-upgrade-title"><Sparkles size={16} /><span>StudyMate Pro</span></div>
-          <p>More ways to make your study time count.</p>
-          <button type="button" disabled title="StudyMate Pro plans are not available yet">Coming soon</button>
-        </section>
         <div className="sidebar-footer">
           <button className="sidebar-theme" onClick={toggleTheme} aria-label="Toggle theme">
             {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}<span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
@@ -184,6 +187,22 @@ function App() {
         ) : activePath === '/spin-study' ? (
           <Suspense fallback={<div className="spin-study-loading" role="status">Loading Spin &amp; Study...</div>}>
             <SpinStudyPage user={user} />
+          </Suspense>
+        ) : activePath === '/question-of-the-day' ? (
+          <Suspense fallback={<div className="qotd-loading" role="status">Loading Question of the Day...</div>}>
+            <QuestionOfDayPage user={user} />
+          </Suspense>
+        ) : activePath === '/practice-zone' ? (
+          <Suspense fallback={<div className="practice-zone-loading" role="status">Loading Practice Zone...</div>}>
+            <PracticeZonePage user={user} />
+          </Suspense>
+        ) : activePath === '/focus-room' ? (
+          <Suspense fallback={<div className="focus-room-loading" role="status">Loading Focus Room...</div>}>
+            <FocusRoomPage key={user?.id || 'anonymous'} user={user} />
+          </Suspense>
+        ) : activePath === '/study-planner' ? (
+          <Suspense fallback={<div className="sp-loading" role="status">Loading your Study Planner...</div>}>
+            <StudyPlannerPage key={user?.id || 'anonymous'} user={user} />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../auth/supabase'
 import { useAuth } from '../auth/useAuth'
+import StudyBuddyMascot from '../components/StudyBuddyMascot'
 import '../styles/public-pages.css'
 
 const copyrightYear = new Date().getFullYear()
@@ -87,7 +88,7 @@ export function LandingPage({ onNavigate, theme, onToggleTheme }) {
             <span className="visual-orbit orbit-one" />
             <span className="visual-orbit orbit-two" />
             <span className="visual-glow" />
-            <img src="/studymate-mascot.png" alt="StudyMate’s friendly AI learning companion" />
+            <StudyBuddyMascot mood="encouraging" />
             <div className="visual-caption"><span className="caption-dot" /><span><b>Meet your study companion</b><small>Here to help you keep moving forward</small></span></div>
           </div>
           <div className="hero-decoration decoration-one" />
@@ -239,7 +240,7 @@ function AuthLayout({
           <h2>{sideTitle}</h2>
           <p>{sideDescription}</p>
         </div>
-        <div className="auth-mascot"><span /><img src="/studymate-mascot.png" alt="" /></div>
+        <div className="auth-mascot"><span /><StudyBuddyMascot mood="welcome" /></div>
         <div className="auth-side-footer">StudyMate — your personal learning companion</div>
       </div>
       <div className="auth-main">

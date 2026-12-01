@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight, BookOpen, Check, CircleHelp, FileText, Layers,
   Plus, Sparkles, Target, Trash2, Upload, CalendarDays,
 } from 'lucide-react'
+import StudyBuddyMascot from './StudyBuddyMascot'
 
 const quickActions = [
   { title: 'Ask AI', description: 'Get help with a topic', icon: Sparkles, path: '/ai-studio' },
@@ -62,7 +63,7 @@ function EmptyState({ icon: Icon, title, description, action, onAction }) {
   )
 }
 
-function TodayFocus({ snapshot, updateTasks }) {
+function TodayFocus({ snapshot, updateTasks, onTaskCompleted }) {
   const [taskTitle, setTaskTitle] = useState('')
   const tasks = snapshot.tasks
   const completed = tasks.filter(task => task.done).length
@@ -97,7 +98,11 @@ function TodayFocus({ snapshot, updateTasks }) {
                 className="focus-task-check"
                 aria-label={`${task.done ? 'Mark incomplete' : 'Mark complete'}: ${task.title}`}
                 aria-pressed={task.done}
-                onClick={() => updateTasks(current => current.map(item => item.id === task.id ? { ...item, done: !item.done } : item))}
+                onClick={() => {
+                  const nextTasks = tasks.map(item => item.id === task.id ? { ...item, done: !item.done } : item)
+                  updateTasks(() => nextTasks)
+                  if (!task.done) onTaskCompleted(nextTasks)
+                }}
               >
                 {task.done && <Check size={14} />}
               </button>
@@ -152,7 +157,23 @@ export default function HomeDashboard({ user, onNavigate }) {
   const focusStorageKey = `studymate-focus-${user?.id || 'anonymous'}-${DASHBOARD_DATE_KEY}`
   const [focusSnapshot, setFocusSnapshot] = useState(() => loadFocusSnapshot(focusStorageKey))
   const focusSnapshotRef = useRef(focusSnapshot)
+  const mascotReactionTimer = useRef(null)
+  const [mascotMood, setMascotMood] = useState('welcome')
   const focusCompleted = focusSnapshot.tasks.filter(task => task.done).length
+
+  useEffect(() => {
+    mascotReactionTimer.current = window.setTimeout(() => setMascotMood('encouraging'), 2800)
+    return () => window.clearTimeout(mascotReactionTimer.current)
+  }, [])
+
+  const reactToTaskCompletion = tasks => {
+    window.clearTimeout(mascotReactionTimer.current)
+    const completed = tasks.filter(task => task.done).length
+    const milestone = tasks.length > 0 && completed === tasks.length
+    setMascotMood(milestone ? 'celebrate' : 'happy')
+    mascotReactionTimer.current = window.setTimeout(() => setMascotMood('encouraging'), 3200)
+  }
+
   const updateFocusTasks = update => {
     const tasks = update(focusSnapshotRef.current.tasks)
     let nextSnapshot = { tasks, error: '' }
@@ -175,7 +196,7 @@ export default function HomeDashboard({ user, onNavigate }) {
           <span className="welcome-activity">Your account is ready. Study activity and progress will appear once learning data is connected.</span>
         </div>
         <div className="welcome-decoration" aria-hidden="true"><span /><i /><b /></div>
-        <img className="welcome-mascot" src="/studymate-mascot.png" alt="StudyMate learning companion" />
+        <StudyBuddyMascot mood={mascotMood} />
       </section>
 
       <section className="quick-action-section" aria-labelledby="quick-actions-title">
@@ -233,7 +254,7 @@ export default function HomeDashboard({ user, onNavigate }) {
             />
           </section>
 
-          <TodayFocus snapshot={focusSnapshot} updateTasks={updateFocusTasks} />
+          <TodayFocus snapshot={focusSnapshot} updateTasks={updateFocusTasks} onTaskCompleted={reactToTaskCompletion} />
         </div>
 
         <aside className="home-side-column">
