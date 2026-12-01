@@ -30,6 +30,15 @@ const formatSize = bytes => {
 }
 
 const makeCard = () => ({ id: `draft-${globalThis.crypto.randomUUID()}`, front: '', back: '', sourceReference: '' })
+const isValidPageRange = value => {
+  if (!/^\d+(?:-\d+)?(?:\s*,\s*\d+(?:-\d+)?)*$/.test(value)) return false
+  return value.split(',').every(part => {
+    const [startText, endText = startText] = part.trim().split('-')
+    const start = Number(startText)
+    const end = Number(endText)
+    return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 1 && end >= start && end - start < 100
+  })
+}
 const makeDraft = mode => ({
   mode,
   id: null,
@@ -549,7 +558,7 @@ export default function FlashcardsPage({ user }) {
     if (!Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 30) {
       throw new Error('Choose between 1 and 30 flashcards.')
     }
-    if (draft.pageRange.trim() && !/^\d+(?:-\d+)?(?:\s*,\s*\d+(?:-\d+)?)*$/.test(draft.pageRange.trim())) {
+    if (draft.pageRange.trim() && !isValidPageRange(draft.pageRange.trim())) {
       throw new Error('Enter pages like 2-5 or 2,4,6.')
     }
     return {

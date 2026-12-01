@@ -13,6 +13,12 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in your local `.env` file. 
 
 The sign-up flow stores the full name in Supabase Auth user metadata and does not create a second profile record.
 
+## Achievements
+
+Apply the migrations in `supabase/migrations` to the Supabase project before opening the Achievements page. The achievements migration adds private XP transactions, badge progress, daily and weekly challenges, and database-controlled rewards. XP is currently awarded for verified focus sessions of at least 15 minutes and completed Study Planner tasks; focus sessions are timed by the database and planner completion is recorded through an RPC.
+
+Practice, flashcard, mistake-book, and exam achievements remain visibly locked until those activities have persisted records that can be verified. No public leaderboard is enabled.
+
 The sign-in page uses Supabase's persisted browser session for session restore. Google sign-in is shown only when Google OAuth is enabled in the Supabase project and `VITE_SUPABASE_GOOGLE_ENABLED=true` is set in the app environment.
 
 ## Dashboard data

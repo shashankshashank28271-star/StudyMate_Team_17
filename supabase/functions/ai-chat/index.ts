@@ -965,12 +965,17 @@ function selectPageRange(
     const [startText, endText = startText] = part.trim().split('-')
     const start = Number(startText)
     const end = Number(endText)
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+      throw new HttpError(400, 'Enter a valid page range with positive page numbers.')
+    }
     if (end - start > 99) throw new HttpError(400, 'A page range cannot include more than 100 pages.')
     for (let page = start; page <= end; page += 1) pages.add(page)
   }
 
   const withMarkers = documents.filter(document => /---\s*(?:PAGE|SLIDE)\s+\d+\s*---/i.test(document.text))
-  if (!withMarkers.length) return documents
+  if (withMarkers.length !== documents.length) {
+    throw new HttpError(422, 'The selected material has no reliable page markers, so the requested page range cannot be applied.')
+  }
 
   const selected = withMarkers.map(document => {
     const sections = document.text.split(/(?=---\s*(?:PAGE|SLIDE)\s+\d+\s*---)/i)
@@ -984,7 +989,7 @@ function selectPageRange(
   return selected
 }
 
-function parseFlashcards(text: string, count: number) {
+function parseFlashcards(text: string, count: number, validReferences: Set<string>) {
   let value: Record<string, unknown>
   try {
     value = JSON.parse(text) as Record<string, unknown>
@@ -1002,7 +1007,11 @@ function parseFlashcards(text: string, count: number) {
     const item = card as Record<string, unknown>
     const front = cleanText(item.front, 2000)
     const back = cleanText(item.back, 4000)
-    const sourceReference = cleanText(item.sourceReference, 80)
+    const proposedReference = cleanText(item.sourceReference, 80)
+    const referenceMatch = proposedReference.match(/^(page|slide)\s+(\d+)$/i)
+    const sourceReference = referenceMatch
+      ? [...validReferences].find(reference => reference.toLowerCase() === `${referenceMatch[1]} ${referenceMatch[2]}`.toLowerCase()) || ''
+      : ''
     if (!front || !back) throw new HttpError(502, 'The AI returned an incomplete flashcard.')
     return { front, back, sourceReference }
   })
@@ -1032,6 +1041,10 @@ async function generateFlashcards(
   if (request.source === 'documents' && !sourceText.trim()) {
     throw new HttpError(422, 'No readable text was found in the selected study material.')
   }
+  const validReferences = new Set(
+    [...sourceText.matchAll(/---\s*(PAGE|SLIDE)\s+(\d+)\s*---/gi)]
+      .map(match => `${match[1].toLowerCase() === 'page' ? 'Page' : 'Slide'} ${match[2]}`),
+  )
 
   const difficultyInstruction = request.difficulty === 'Mixed'
     ? 'Use a balanced mix of easy, medium, and challenging cards.'
@@ -1085,7 +1098,7 @@ async function generateFlashcards(
     },
   })
   return {
-    cards: parseFlashcards(result.text, request.count),
+    cards: parseFlashcards(result.text, request.count, validReferences),
     source: request.source,
     subject: request.subject,
     topic: request.topic,

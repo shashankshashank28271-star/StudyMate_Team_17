@@ -14,11 +14,13 @@ import {
   createEmptyFocusData,
   createFocusId,
   calculateFocusStatistics,
+  closeVerifiedAchievementFocus,
   DEFAULT_FOCUS_PREFERENCES,
   deleteFocusRoomTask,
   formatFocusDuration,
   loadFocusRoomData,
   readFocusRoomLocalData,
+  startVerifiedAchievementFocus,
   saveFocusRoomLocalData,
   saveFocusRoomPreferences,
   saveFocusRoomSession,
@@ -361,6 +363,14 @@ export default function FocusRoomPage({ user }) {
     }
     const now = Date.now()
     const plannedSeconds = getDurationSeconds(preferences, mode)
+    const sessionId = makeSessionId()
+    if (mode === 'focus') {
+      try {
+        await startVerifiedAchievementFocus(sessionId, plannedSeconds)
+      } catch (error) {
+        setSyncMessage(`Focus timer started, but achievement tracking could not sync: ${error.message}`)
+      }
+    }
     const next = {
       mode,
       status: 'running',
@@ -368,7 +378,7 @@ export default function FocusRoomPage({ user }) {
       plannedSeconds,
       activeSeconds: 0,
       deadline: now + plannedSeconds * 1000,
-      sessionId: makeSessionId(),
+      sessionId,
       startedAt: new Date(now).toISOString(),
       nextMode: null,
     }
@@ -406,6 +416,13 @@ export default function FocusRoomPage({ user }) {
     }
 
     recordSession(snapshot, 'completed', snapshot.plannedSeconds)
+    if (snapshot.mode === 'focus') {
+      closeVerifiedAchievementFocus(snapshot.sessionId, true)
+        .then(tracked => {
+          if (tracked) setSyncMessage('Focus session verified. XP and achievement progress were updated.')
+        })
+        .catch(error => setSyncMessage(`Focus session saved, but achievement tracking could not sync: ${error.message}`))
+    }
     const next = {
       ...snapshot,
       status: 'complete',
@@ -503,6 +520,10 @@ export default function FocusRoomPage({ user }) {
     if (current.status === 'running' || current.status === 'paused') {
       const remainingSeconds = remainingAt(current)
       recordSession(current, 'reset', current.plannedSeconds - remainingSeconds)
+      if (current.mode === 'focus') {
+        closeVerifiedAchievementFocus(current.sessionId, false)
+          .catch(error => setSyncMessage(`Timer reset, but achievement tracking could not sync: ${error.message}`))
+      }
     }
     window.clearTimeout(autoStartTimerRef.current)
     updateTimer(createIdleTimer(current.mode, dataRef.current.preferences))
@@ -518,6 +539,10 @@ export default function FocusRoomPage({ user }) {
     if (current.status === 'running' || current.status === 'paused') {
       const remainingSeconds = remainingAt(current)
       recordSession(current, 'skipped', current.plannedSeconds - remainingSeconds)
+      if (current.mode === 'focus') {
+        closeVerifiedAchievementFocus(current.sessionId, false)
+          .catch(error => setSyncMessage(`Timer skipped, but achievement tracking could not sync: ${error.message}`))
+      }
     }
     const nextMode = current.mode === 'focus' ? 'short_break' : 'focus'
     updateTimer(createIdleTimer(nextMode, dataRef.current.preferences))

@@ -31,9 +31,13 @@ const QuestionOfDayPage = lazy(() => import('./components/QuestionOfDayPage'))
 const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
 const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
 const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
+<<<<<<< HEAD
 const MistakeBookPage = lazy(() => import('./components/MistakeBookPage'))
 const ProgressPage = lazy(() => import('./components/ProgressPage'))
 const FlashcardsPage = lazy(() => import('./components/FlashcardsPage'))
+=======
+const AchievementsPage = lazy(() => import('./components/AchievementsPage'))
+>>>>>>> origin/shashank
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -214,6 +218,7 @@ function App() {
           <Suspense fallback={<div className="sp-loading" role="status">Loading your Study Planner...</div>}>
             <StudyPlannerPage key={user?.id || 'anonymous'} user={user} />
           </Suspense>
+<<<<<<< HEAD
         ) : activePath === '/mistake-book' ? (
           <Suspense fallback={<div className="mb-loading" role="status">Loading your Mistake Book...</div>}>
             <MistakeBookPage key={user?.id || 'anonymous'} user={user} />
@@ -221,6 +226,11 @@ function App() {
         ) : activePath === '/progress' ? (
           <Suspense fallback={<div className="progress-loading-overlay" role="status">Loading your learning progress...</div>}>
             <ProgressPage key={user?.id || 'anonymous'} user={user} onNavigate={navigatePublic} />
+=======
+        ) : activePath === '/achievements' ? (
+          <Suspense fallback={<div className="dashboard-loading" role="status">Loading your achievements...</div>}>
+            <AchievementsPage key={user?.id} user={user} onNavigate={navigatePublic} />
+>>>>>>> origin/shashank
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">
