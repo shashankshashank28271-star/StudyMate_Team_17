@@ -28,6 +28,7 @@ const QuestionOfDayPage = lazy(() => import('./components/QuestionOfDayPage'))
 const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
 const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
 const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
+const AchievementsPage = lazy(() => import('./components/AchievementsPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -203,6 +204,10 @@ function App() {
         ) : activePath === '/study-planner' ? (
           <Suspense fallback={<div className="sp-loading" role="status">Loading your Study Planner...</div>}>
             <StudyPlannerPage key={user?.id || 'anonymous'} user={user} />
+          </Suspense>
+        ) : activePath === '/achievements' ? (
+          <Suspense fallback={<div className="dashboard-loading" role="status">Loading your achievements...</div>}>
+            <AchievementsPage key={user?.id} user={user} onNavigate={navigatePublic} />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">

@@ -342,6 +342,26 @@ export async function saveFocusRoomSession(userId, session) {
   if (error) throw new Error(error.message)
 }
 
+export async function startVerifiedAchievementFocus(sessionId, plannedSeconds) {
+  if (!supabase || plannedSeconds < 900) return false
+  const { data, error } = await supabase.rpc('start_achievement_focus_session', {
+    p_session_id: sessionId,
+    p_planned_seconds: plannedSeconds,
+  })
+  if (error) throw new Error(error.message)
+  return data === true
+}
+
+export async function closeVerifiedAchievementFocus(sessionId, completed) {
+  if (!supabase) return false
+  const { data, error } = await supabase.rpc('close_achievement_focus_session', {
+    p_session_id: sessionId,
+    p_completed: completed,
+  })
+  if (error) throw new Error(error.message)
+  return data === true
+}
+
 function localDateKey(value) {
   return getFocusLocalDateKey(new Date(value))
 }

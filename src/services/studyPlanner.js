@@ -128,7 +128,6 @@ function taskToRow(userId, task) {
     start_time: task.startTime,
     duration_minutes: task.durationMinutes,
     priority: task.priority || 'medium',
-    status: task.status || 'pending',
     deadline: task.deadline || null,
     reminder_minutes: task.reminderMinutes ?? null,
     notification_type: task.notificationType || 'in_app',
@@ -137,6 +136,37 @@ function taskToRow(userId, task) {
     created_at: task.createdAt,
     updated_at: task.updatedAt,
   }
+}
+
+async function syncPlannerTaskRecord(userId, task) {
+  const row = taskToRow(userId, task)
+  const lookup = await supabase.from('study_planner_tasks')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('id', task.id)
+    .maybeSingle()
+  if (lookup.error) return lookup.error
+
+  if (lookup.data) {
+    const updates = { ...row }
+    delete updates.id
+    delete updates.user_id
+    delete updates.created_at
+    const result = await supabase.from('study_planner_tasks')
+      .update(updates)
+      .eq('user_id', userId)
+      .eq('id', task.id)
+    if (result.error) return result.error
+  } else {
+    const result = await supabase.from('study_planner_tasks').insert(row)
+    if (result.error) return result.error
+  }
+
+  const completion = await supabase.rpc('set_study_planner_task_completion', {
+    p_task_id: task.id,
+    p_completed: task.status === 'completed',
+  })
+  return completion.error
 }
 
 function planFromRow(row) {
@@ -333,8 +363,11 @@ export async function loadStudyPlannerData(userId) {
   const syncResults = []
   for (const task of merged.tasks) {
     const remote = remoteTasks.find(item => item.id === task.id)
-    if (!remote || Date.parse(task.updatedAt || '') > Date.parse(remote.updatedAt || '')) {
-      syncResults.push(await supabase.from('study_planner_tasks').upsert(taskToRow(userId, task), { onConflict: 'id' }))
+    const shouldSync = !remote
+      || Date.parse(task.updatedAt || '') > Date.parse(remote.updatedAt || '')
+      || task.status !== remote.status
+    if (shouldSync) {
+      syncResults.push({ error: await syncPlannerTaskRecord(userId, task) })
     }
   }
   for (const plan of merged.plans) {
@@ -380,8 +413,8 @@ export async function loadStudyPlannerData(userId) {
 
 export async function persistPlannerTask(userId, task, reminder) {
   if (!supabase) throw new Error('Supabase is not configured; this task remains saved in this browser.')
-  const taskResult = await supabase.from('study_planner_tasks').upsert(taskToRow(userId, task), { onConflict: 'id' })
-  if (taskResult.error) throw new Error(taskResult.error.message)
+  const taskError = await syncPlannerTaskRecord(userId, task)
+  if (taskError) throw new Error(taskError.message)
   if (reminder) {
     const reminderResult = await supabase
       .from('study_planner_reminders')
@@ -435,12 +468,16 @@ export async function persistApprovedPlan(userId, plan, tasks) {
   const planResult = await supabase.from('study_planner_plans').upsert(planToRow(userId, plan), { onConflict: 'id' })
   if (planResult.error) throw new Error(planResult.error.message)
   if (!tasks.length) return
-  const tasksResult = await supabase.from('study_planner_tasks').upsert(tasks.map(task => taskToRow(userId, task)), { onConflict: 'id' })
-  if (tasksResult.error) {
+  const taskErrors = []
+  for (const task of tasks) {
+    const error = await syncPlannerTaskRecord(userId, task)
+    if (error) taskErrors.push(error)
+  }
+  if (taskErrors.length) {
     const rollback = await supabase.from('study_planner_plans').delete().eq('user_id', userId).eq('id', plan.id)
     throw new Error(rollback.error
-      ? `Plan tasks could not be saved (${tasksResult.error.message}); plan cleanup also failed (${rollback.error.message}).`
-      : `Plan tasks could not be saved; the unapproved server-side plan was removed. ${tasksResult.error.message}`)
+      ? `Plan tasks could not be saved (${taskErrors[0].message}); plan cleanup also failed (${rollback.error.message}).`
+      : `Plan tasks could not be saved; the unapproved server-side plan was removed. ${taskErrors[0].message}`)
   }
 }
 
