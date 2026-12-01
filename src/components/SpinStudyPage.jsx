@@ -11,6 +11,7 @@ import {
   getSegmentAtPointer, getWheelRotationTarget, LOCAL_SPIN_HISTORY_LIMIT,
   POINTS_BY_DIFFICULTY, readLocalSpinHistory, SPIN_CATEGORIES, writeLocalSpinHistory,
 } from '../services/spinStudy'
+import { createMistakeBookId, recordMistakeBookEvent } from '../services/mistakeBook'
 
 const subjects = ['General Learning', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'English', 'Computer Science']
 const difficulties = ['Easy', 'Medium', 'Hard', 'Mixed']
@@ -496,6 +497,7 @@ export default function SpinStudyPage({ user }) {
       const nextChallenge = {
         ...generated,
         sessionId: historyId,
+        sourceSessionId: historyId || createMistakeBookId(),
         category,
         isDaily,
         startedAt,
@@ -624,6 +626,53 @@ export default function SpinStudyPage({ user }) {
         ...evaluation,
         explanation: currentQuestion.explanation,
       })
+      if (!evaluation.isCorrect && user?.id) {
+        const selectedOption = currentQuestion.options?.find(option => option.id === response)
+        const correctOption = currentQuestion.options?.find(option => option.id === currentQuestion.answer)
+        const mistakeQuestion = {
+          ...currentQuestion,
+          type: currentQuestion.type === 'open_ended' ? 'long_answer' : currentQuestion.type,
+          correctAnswers: [],
+          acceptableAnswers: [],
+          numericTolerance: 0,
+          gradingCriteria: currentQuestion.gradingCriteria || '',
+        }
+        try {
+          const result = await recordMistakeBookEvent(user.id, {
+            id: createMistakeBookId(),
+            sourceActivity: 'spin_study',
+            sourceSessionId: challenge.sourceSessionId || challenge.sessionId || createMistakeBookId(),
+            sourceQuestionId: String(questionIndex),
+            sourceDetails: {
+              category: challenge.category?.label || challenge.category?.id || '',
+              title: challenge.title,
+              grade: challenge.grade || '',
+              topic,
+            },
+            subject: challenge.subject || subject,
+            topic: topic || '',
+            question: currentQuestion.prompt,
+            questionType: mistakeQuestion.type,
+            questionData: mistakeQuestion,
+            incorrectAnswer: selectedOption ? `${response}. ${selectedOption.text}` : response,
+            correctAnswer: correctOption ? `${correctOption.id}. ${correctOption.text}` : currentQuestion.answer,
+            explanation: currentQuestion.explanation || '',
+            difficulty: currentQuestion.difficulty || difficulty,
+          }, {
+            id: createMistakeBookId(),
+            submittedAnswer: selectedOption ? `${response}. ${selectedOption.text}` : response,
+            isCorrect: false,
+            attemptType: 'original',
+            feedback: evaluation.feedback,
+            questionSnapshot: mistakeQuestion,
+          })
+          setPageNotice(result.error
+            ? `Incorrect response saved in this browser, but could not sync to your account: ${result.error.message}`
+            : 'This incorrect response was added to your Mistake Book.')
+        } catch (error) {
+          setPageNotice(`The answer was checked, but its Mistake Book record could not be saved: ${error instanceof Error ? error.message : 'Storage error.'}`)
+        }
+      }
       if (challenge?.sessionId && user?.id && historyReady) {
         await updateHistoryRow(challenge.sessionId, {
           questions_attempted: nextResults.length,

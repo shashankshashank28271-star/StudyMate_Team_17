@@ -10,6 +10,7 @@ import {
   getLocalQuestionProgress, readCachedDailyQuestion, saveCachedDailyQuestion,
   saveLocalQuestionAttempts, validateDailyQuestion,
 } from '../services/questionOfDay'
+import { createMistakeBookId, recordMistakeBookEvent } from '../services/mistakeBook'
 
 async function getFunctionError(error, data, fallback) {
   if (typeof data?.error === 'string') return data.error
@@ -313,6 +314,57 @@ export default function QuestionOfDayPage({ user }) {
         saveLocalQuestionAttempts(user.id, [{ question: submittedQuestion, attempt: submittedQuestion.attempt }])
       } catch (storageError) {
         setQuestionNotice(storageError instanceof Error ? storageError.message : 'Your answer could not be saved in this browser.')
+      }
+      if (!submittedQuestion.attempt.isCorrect) {
+        const questionType = submittedQuestion.type === 'short_answer' ? 'long_answer' : submittedQuestion.type
+        const questionData = {
+          type: questionType,
+          prompt: submittedQuestion.prompt,
+          answer: submittedQuestion.correctAnswer,
+          options: submittedQuestion.options || [],
+          correctAnswers: [],
+          acceptableAnswers: submittedQuestion.retryData?.acceptableAnswers || [],
+          numericTolerance: Number(submittedQuestion.retryData?.numericTolerance || 0),
+          gradingCriteria: submittedQuestion.retryData?.gradingCriteria || '',
+          explanation: submittedQuestion.explanation || '',
+          difficulty: submittedQuestion.difficulty,
+        }
+        try {
+          const result = await recordMistakeBookEvent(user.id, {
+            id: createMistakeBookId(),
+            sourceActivity: 'question_of_the_day',
+            sourceSessionId: submittedQuestion.id,
+            sourceQuestionId: submittedQuestion.id,
+            sourceDetails: {
+              date: submittedQuestion.date,
+              grade: submittedQuestion.grade || '',
+              questionType: submittedQuestion.type,
+            },
+            subject: submittedQuestion.subject,
+            topic: submittedQuestion.topic,
+            question: submittedQuestion.prompt,
+            questionType,
+            questionData,
+            incorrectAnswer: submittedQuestion.attempt.answer,
+            correctAnswer: getCorrectAnswerText(submittedQuestion),
+            explanation: submittedQuestion.explanation || '',
+            difficulty: submittedQuestion.difficulty,
+          }, {
+            id: submittedQuestion.attempt.id || createMistakeBookId(),
+            submittedAnswer: submittedQuestion.attempt.answer,
+            isCorrect: false,
+            attemptType: 'original',
+            feedback: submittedQuestion.attempt.feedback || '',
+            questionSnapshot: questionData,
+            createdAt: submittedQuestion.attempt.submittedAt,
+          })
+          const captureError = result.error?.message || data?.mistakeBook?.error
+          setQuestionNotice(captureError
+            ? `Incorrect answer recorded in this browser, but could not sync to your account: ${captureError}`
+            : 'This incorrect daily answer was added to your Mistake Book.')
+        } catch (captureError) {
+          setQuestionNotice(`Your answer was saved, but its Mistake Book record could not be saved: ${captureError instanceof Error ? captureError.message : 'Storage error.'}`)
+        }
       }
       setReloadStats(value => value + 1)
     } catch (error) {

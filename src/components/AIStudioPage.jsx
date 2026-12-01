@@ -5,6 +5,7 @@ import {
   Save, Search, Send, Sparkles, Trash2, TriangleAlert, Upload, UserRound, X,
 } from 'lucide-react'
 import { supabase } from '../auth/supabase'
+import { createMistakeBookId, recordMistakeBookEvent } from '../services/mistakeBook'
 import {
   ACCEPTED_STUDY_DOCUMENTS, MAX_STUDY_DOCUMENT_SIZE, STUDY_DOCUMENT_COLUMNS,
   uploadStudyDocument, validateStudyDocument,
@@ -130,6 +131,7 @@ export default function AIStudioPage({ user }) {
   const composerRef = useRef(null)
   const sendLock = useRef(false)
   const newConversationIds = useRef(new Set())
+  const quizAnswerLocks = useRef(new Set())
   const [conversations, setConversations] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [messages, setMessages] = useState([])
@@ -167,6 +169,7 @@ export default function AIStudioPage({ user }) {
   const [savingNoteId, setSavingNoteId] = useState('')
   const [practiceQuiz, setPracticeQuiz] = useState(null)
   const [quizAnswers, setQuizAnswers] = useState({})
+  const [mistakeBookNotice, setMistakeBookNotice] = useState('')
   const [dragging, setDragging] = useState(false)
 
   const activeConversation = conversations.find(conversation => conversation.id === activeId)
@@ -586,11 +589,14 @@ export default function AIStudioPage({ user }) {
         if (data?.error) throw new Error(data.error)
         const questions = validatePracticeQuiz(data)
         setPracticeQuiz({
+          sessionId: createMistakeBookId(),
           title: typeof data.title === 'string' && data.title.trim() ? data.title : `Practice quiz: ${content}`,
           topic: content,
-          questions,
+          questions: questions.map(question => ({ ...question, id: createMistakeBookId() })),
         })
+        quizAnswerLocks.current.clear()
         setQuizAnswers({})
+        setMistakeBookNotice('')
         setDraft('')
         setAiConnected(true)
       })
@@ -644,6 +650,56 @@ export default function AIStudioPage({ user }) {
       messages,
       attachments.filter(document => document.status === 'ready').map(document => document.id),
     ))
+  }
+
+  async function selectQuizAnswer(index, question, optionId) {
+    if (quizAnswerLocks.current.has(index)) return
+    quizAnswerLocks.current.add(index)
+    setQuizAnswers(current => current[index] !== undefined ? current : { ...current, [index]: optionId })
+    if (optionId === question.answer || !user?.id) return
+    const selectedOption = question.options.find(option => option.id === optionId)
+    const correctOption = question.options.find(option => option.id === question.answer)
+    const questionData = {
+      type: 'multiple_choice',
+      prompt: question.prompt,
+      answer: question.answer,
+      options: question.options,
+      correctAnswers: [],
+      acceptableAnswers: [],
+      numericTolerance: 0,
+      gradingCriteria: `${question.answer}${question.explanation ? `\n${question.explanation}` : ''}`,
+      explanation: question.explanation,
+      difficulty: question.difficulty || difficulty,
+    }
+    try {
+      const result = await recordMistakeBookEvent(user.id, {
+        id: createMistakeBookId(),
+        sourceActivity: 'ai_studio',
+        sourceSessionId: practiceQuiz?.sessionId || createMistakeBookId(),
+        sourceQuestionId: question.id || String(index),
+        sourceDetails: { title: practiceQuiz?.title || '', grade, topic: practiceQuiz?.topic || topic },
+        subject,
+        topic: practiceQuiz?.topic || topic,
+        question: question.prompt,
+        questionType: 'multiple_choice',
+        questionData,
+        incorrectAnswer: selectedOption ? `${optionId}. ${selectedOption.text}` : optionId,
+        correctAnswer: correctOption ? `${correctOption.id}. ${correctOption.text}` : question.answer,
+        explanation: question.explanation || '',
+        difficulty: question.difficulty || difficulty,
+      }, {
+        id: createMistakeBookId(),
+        submittedAnswer: selectedOption ? `${optionId}. ${selectedOption.text}` : optionId,
+        isCorrect: false,
+        attemptType: 'original',
+        questionSnapshot: questionData,
+      })
+      setMistakeBookNotice(result.error
+        ? `Incorrect answer recorded in this browser, but could not sync: ${result.error.message}`
+        : 'This incorrect quiz answer was added to your Mistake Book.')
+    } catch (error) {
+      setMistakeBookNotice(`The answer was checked, but its Mistake Book record could not be saved: ${error instanceof Error ? error.message : 'Storage error.'}`)
+    }
   }
 
   async function regenerateResponse() {
@@ -1080,12 +1136,13 @@ export default function AIStudioPage({ user }) {
               <section className="ai-practice-quiz" aria-label="Interactive practice quiz">
                 <header>
                   <div><span className="ai-assistant-mark"><Check size={15} /></span><div><h2>{practiceQuiz.title}</h2><p>{subject}{grade ? ` · ${grade}` : ''} · {difficulty}</p></div></div>
-                  <button type="button" onClick={() => { setPracticeQuiz(null); setQuizAnswers({}); setDraft('') }}>New quiz</button>
+                  <button type="button" onClick={() => { quizAnswerLocks.current.clear(); setPracticeQuiz(null); setQuizAnswers({}); setDraft('') }}>New quiz</button>
                 </header>
                 <p className="ai-quiz-progress">
                   {Object.keys(quizAnswers).length} of 5 answered
                   <span>{Object.entries(quizAnswers).filter(([index, choice]) => practiceQuiz.questions[Number(index)].answer === choice).length} correct</span>
                 </p>
+                {mistakeBookNotice && <p className="ai-quiz-progress" role="status">{mistakeBookNotice}</p>}
                 {practiceQuiz.questions.map((question, index) => {
                   const selectedAnswer = quizAnswers[index]
                   const answered = selectedAnswer !== undefined
@@ -1101,7 +1158,7 @@ export default function AIStudioPage({ user }) {
                             aria-pressed={selectedAnswer === option.id}
                             disabled={answered}
                             className={`${selectedAnswer === option.id ? 'is-selected' : ''} ${answered && option.id === question.answer ? 'is-correct' : ''}`}
-                            onClick={() => setQuizAnswers(current => current[index] !== undefined ? current : { ...current, [index]: option.id })}
+                            onClick={() => selectQuizAnswer(index, question, option.id)}
                           >
                             <span>{option.id}</span>{option.text}
                           </button>

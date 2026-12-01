@@ -13,6 +13,7 @@ import {
   MAX_PRACTICE_DOCUMENTS, MAX_PRACTICE_DOCUMENT_SIZE, MAX_PRACTICE_QUESTIONS,
   PRACTICE_DIFFICULTIES, PRACTICE_FORMATS, gradePracticeAnswer, validatePracticeSet,
 } from '../services/practiceZone'
+import { createMistakeBookId, recordMistakeBookEvent } from '../services/mistakeBook'
 
 const fileTypeLabel = file => file.name.split('.').pop()?.toUpperCase() || 'FILE'
 const formatSize = bytes => {
@@ -83,6 +84,7 @@ export default function PracticeZonePage({ user }) {
   const [answers, setAnswers] = useState([])
   const [answerError, setAnswerError] = useState('')
   const [checkingAnswer, setCheckingAnswer] = useState(false)
+  const [mistakeBookNotice, setMistakeBookNotice] = useState('')
 
   const selectedIds = useMemo(() => selectedDocuments.map(document => document.id), [selectedDocuments])
   const filteredDocuments = useMemo(() => {
@@ -312,6 +314,7 @@ export default function PracticeZonePage({ user }) {
       if (error) throw new Error(await getFunctionError(error, data, 'The secure AI practice service is unavailable.'))
       if (data?.error) throw new Error(data.error)
       const questions = validatePracticeSet(data, request.questionCount, questionFormat)
+        .map(question => ({ ...question, id: createMistakeBookId() }))
       const title = typeof data.title === 'string' && data.title.trim()
         ? data.title.trim()
         : sourceMode === 'subject' ? `${subject.trim()} practice` : 'Study material practice'
@@ -324,6 +327,7 @@ export default function PracticeZonePage({ user }) {
         }))
       } else {
         setGenerated({
+          sessionId: createMistakeBookId(),
           title,
           questions,
           sourceMode,
@@ -334,6 +338,7 @@ export default function PracticeZonePage({ user }) {
           difficulty,
           format: questionFormat,
           sourceNames,
+          sourceDocumentIds: request.sourceDocuments.map(document => document.id),
           pageRange: pageRange.trim(),
         })
         setAnswers([])
@@ -440,6 +445,54 @@ export default function PracticeZonePage({ user }) {
         }
         return updated
       })
+      if (!isCorrect && user?.id) {
+        const formatAnswer = value => Array.isArray(value)
+          ? value.map(id => currentQuestion.options?.find(option => option.id === id)?.text || id).join(', ')
+          : currentQuestion.options?.find(option => option.id === value)
+            ? `${value}. ${currentQuestion.options.find(option => option.id === value).text}`
+            : String(value)
+        const submittedAnswer = formatAnswer(answer)
+        const expectedAnswer = currentQuestion.type === 'multiple_select'
+          ? formatAnswer(currentQuestion.correctAnswers)
+          : formatAnswer(currentQuestion.answer)
+        try {
+          const result = await recordMistakeBookEvent(user.id, {
+            id: createMistakeBookId(),
+            sourceActivity: 'practice_zone',
+            sourceSessionId: generated.sessionId || createMistakeBookId(),
+            sourceQuestionId: currentQuestion.id || createMistakeBookId(),
+            sourceDetails: {
+              mode: generated.sourceMode,
+              documents: generated.sourceNames || [],
+              documentIds: generated.sourceDocumentIds || [],
+              pageRange: generated.pageRange || '',
+              grade: generated.grade || '',
+              board: generated.board || '',
+            },
+            subject: generated.subject || currentQuestion.subject || '',
+            topic: currentQuestion.topic || generated.topic || currentQuestion.sourceReference || '',
+            question: currentQuestion.prompt,
+            questionType: currentQuestion.type,
+            questionData: currentQuestion,
+            incorrectAnswer: submittedAnswer,
+            correctAnswer: expectedAnswer,
+            explanation: currentQuestion.explanation || '',
+            difficulty: currentQuestion.difficulty || generated.difficulty || 'Medium',
+          }, {
+            id: createMistakeBookId(),
+            submittedAnswer,
+            isCorrect: false,
+            attemptType: 'original',
+            feedback,
+            questionSnapshot: currentQuestion,
+          })
+          setMistakeBookNotice(result.error
+            ? `Incorrect answer recorded in this browser; it could not sync to your account: ${result.error.message}`
+            : 'This incorrect answer was added to your Mistake Book.')
+        } catch (error) {
+          setMistakeBookNotice(`The answer was checked, but its Mistake Book record could not be saved: ${error instanceof Error ? error.message : 'Storage error.'}`)
+        }
+      }
     } catch (error) {
       setAnswerError(error instanceof Error ? error.message : 'Could not check this answer.')
     } finally {
@@ -800,6 +853,7 @@ export default function PracticeZonePage({ user }) {
               <input className="practice-test-input" value={currentAnswer?.value || ''} disabled={Boolean(currentAnswer?.submitted)} onChange={event => setCurrentAnswer(event.target.value)} placeholder={currentQuestion.type === 'numerical' ? 'Enter a numerical answer' : 'Type your answer'} />
             )}
             {answerError && <p className="practice-alert" role="alert"><AlertCircle size={15} />{answerError}</p>}
+            {mistakeBookNotice && <p className="practice-mistake-notice" role="status">{mistakeBookNotice}</p>}
             {instantFeedback && currentAnswer?.submitted && (
               <div className={`practice-live-feedback ${currentAnswer.isCorrect ? 'is-correct' : 'is-incorrect'}`} role="status">
                 <strong>{currentAnswer.isCorrect ? 'Correct — nice work!' : 'Not quite. Review the explanation.'}</strong>

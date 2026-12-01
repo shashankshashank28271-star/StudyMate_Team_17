@@ -18,6 +18,7 @@ import './styles/question-of-day.css'
 import './styles/practice-zone.css'
 import './styles/focus-room.css'
 import './styles/study-planner.css'
+import './styles/mistake-book.css'
 
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'))
 const DocumentsPage = lazy(() => import('./components/DocumentsPage'))
@@ -28,6 +29,7 @@ const QuestionOfDayPage = lazy(() => import('./components/QuestionOfDayPage'))
 const PracticeZonePage = lazy(() => import('./components/PracticeZonePage'))
 const FocusRoomPage = lazy(() => import('./components/FocusRoomPage'))
 const StudyPlannerPage = lazy(() => import('./components/StudyPlannerPage'))
+const MistakeBookPage = lazy(() => import('./components/MistakeBookPage'))
 
 const navItems = [
   { label: 'Home', path: '/home', icon: House, description: 'Your personal learning dashboard.', shell: 'Your learning dashboard is ready whenever you are.' },
@@ -203,6 +205,10 @@ function App() {
         ) : activePath === '/study-planner' ? (
           <Suspense fallback={<div className="sp-loading" role="status">Loading your Study Planner...</div>}>
             <StudyPlannerPage key={user?.id || 'anonymous'} user={user} />
+          </Suspense>
+        ) : activePath === '/mistake-book' ? (
+          <Suspense fallback={<div className="mb-loading" role="status">Loading your Mistake Book...</div>}>
+            <MistakeBookPage key={user?.id || 'anonymous'} user={user} />
           </Suspense>
         ) : activePath !== '/home' ? (
           <section className="placeholder-page">
